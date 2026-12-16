@@ -18,6 +18,7 @@ export function TopDiegeticBar() {
     difficulty,
     intensity,
     collectedClueIds,
+    threatPhase,
     toggleAnaglyph,
     toggleFlashlight,
     toggleAudioMuted,
@@ -27,6 +28,7 @@ export function TopDiegeticBar() {
 
   const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
   const isLowTime = remainingSec <= 60;
+  const urgentKillLight = threatPhase === 'warning' && flashlightOn;
 
   return (
     <header className="diegetic-hud-top">
@@ -64,15 +66,16 @@ export function TopDiegeticBar() {
 
         <button
           type="button"
-          className={`hud-btn ${flashlightOn ? 'is-lit' : ''}`}
+          className={`hud-btn ${flashlightOn ? 'is-lit' : ''} ${urgentKillLight ? 'is-urgent-action' : ''}`}
           aria-pressed={flashlightOn}
+          data-hud-light="true"
           onClick={() => {
             audioEngine.unlock();
             audioEngine.play('flashlight_toggle');
             toggleFlashlight();
           }}
         >
-          LIGHT
+          {urgentKillLight ? 'LIGHT OFF!' : 'LIGHT'}
         </button>
 
         <button

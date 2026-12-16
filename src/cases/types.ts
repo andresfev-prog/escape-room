@@ -72,6 +72,8 @@ export interface RoomDefinition {
   supportsStalking: boolean;
   /** Optional normalized window bounds where the entity silhouette appears in Hito 4 */
   stalkWindowRect?: NormalizedRect;
+  /** Optional CSS clip-path polygon matching perspective-angled glass window frames */
+  stalkWindowClipPath?: string;
   hotspots: RoomHotspot[];
 }
 
@@ -143,6 +145,24 @@ export interface ThreatBalanceConfig {
   passShadowImage?: string;
 }
 
+export interface IntroBeatConfig {
+  id: string;
+  durationMs: number;
+  sceneKey: 'lobby' | 'startingRoom';
+  zoomFrom: number;
+  zoomTo: number;
+  zoomFocus: [number, number];
+  captionHorror: string;
+  captionSoft: string;
+  showEnemyInHorror?: boolean;
+  doorSlamImpact?: boolean;
+}
+
+export interface IntroSequenceConfig {
+  skipUnlockMs: number;
+  beats: IntroBeatConfig[];
+}
+
 export interface CaseManifest {
   id: string;
   phase: 1 | 2 | 3;
@@ -154,6 +174,9 @@ export interface CaseManifest {
   durationSec: number;
   startingRoomId: string;
   lobbyScene: SceneAssetPair;
+  endingScene?: SceneAssetPair;
+  endingCaption?: string;
+  intro?: IntroSequenceConfig;
   calibration: PuzzleCalibration;
   threat: ThreatBalanceConfig;
   rooms: RoomDefinition[];

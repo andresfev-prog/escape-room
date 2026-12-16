@@ -7,20 +7,33 @@ import {
   type PhysicsRunConfig,
 } from '../../cases/physics-blackout/rngGenerator';
 
-export type ScreenMode = 'lobby' | 'explore';
+export type ScreenMode = 'lobby' | 'intro' | 'explore';
 export type PuzzleId = 'breaker_panel' | 'fuse_console' | 'counterweight_lock';
 export type NoiseEventKind = 'breaker_short' | 'fuse_overload' | 'bolt_clang';
+export type ThreatPhase =
+  | 'calm'
+  | 'stalking'
+  | 'warning'
+  | 'passing'
+  | 'jumpscare'
+  | 'recovering';
 
 export interface NoiseEventRecord {
   kind: NoiseEventKind;
   elapsedSec: number;
-  intensity: number; // 0..1 contribution ready for ThreatDirector (Hito 4)
+  intensity: number;
 }
 
 function detectDebugCoords(): boolean {
   if (typeof window === 'undefined') return false;
   const params = new URLSearchParams(window.location.search);
   return params.get('debug') === 'coords' || params.has('debugCoords');
+}
+
+function detectDebugQa(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.get('debug') === 'qa' || params.has('qa');
 }
 
 function generateRunSeed(): string {
@@ -63,17 +76,23 @@ export interface GameState {
   fuseMode: FuseWiringMode;
   counterweightPlacements: Record<string, number>;
 
-  /** Noise telemetry emitted by loud mistakes for Hito 4 ThreatDirector */
+  /** Noise telemetry & ThreatDirector state */
   noiseEvents: NoiseEventRecord[];
   noiseMeter: number;
+  threatPhase: ThreatPhase;
+  stalkRoomId: string | null;
+  recoveriesCount: number;
+  lastRecoveryPenaltySec: number;
+  /** Elapsed seconds when last enemy attack occurred, enforcing 90s cooldown */
+  lastAttackElapsedSec: number | null;
 
-  /** Escaped finale state (emitted when Counterweight Lock unlocks blast door) */
+  /** Finale & Timeout states */
   escaped: boolean;
   escapedElapsedSec: number | null;
+  timedOut: boolean;
 
-  /** Elapsed seconds when last enemy attack occurred, used for 90s minimum cooldown */
-  lastAttackElapsedSec: number | null;
   debugCoords: boolean;
+  debugQa: boolean;
 
   setSelectedCase: (caseId: string) => void;
   setDifficulty: (difficulty: Difficulty) => void;
@@ -82,13 +101,22 @@ export interface GameState {
   setAnaglyph: (enabled: boolean) => void;
   setStereoScale: (scale: number) => void;
   toggleFlashlight: () => void;
+  setFlashlight: (on: boolean) => void;
   toggleAudioMuted: () => void;
   setPortraitPaused: (paused: boolean) => void;
 
   startRun: () => void;
+  finishIntro: () => void;
   staffReset: () => void;
   tickSecond: () => void;
-  applyCheckpointPenalty: () => void;
+  setRemainingSec: (sec: number) => void;
+
+  /** ThreatDirector state transitions */
+  setThreatPhase: (phase: ThreatPhase) => void;
+  setStalkRoomId: (roomId: string | null) => void;
+  completeCheckpointRecovery: () => void;
+  isAttackOnCooldown: () => boolean;
+  getCooldownRemainingSec: () => number;
 
   enterRoom: (roomId: string, arrivalPan?: number) => void;
   openCloseup: (closeupId: string) => void;
@@ -108,6 +136,7 @@ export interface GameState {
   placeCounterweight: (weightId: string, notch: number | null) => void;
   markPuzzleSolved: (puzzleId: PuzzleId) => void;
   recordNoise: (kind: NoiseEventKind, intensity?: number) => void;
+  resetNoiseMeter: () => void;
 }
 
 export const useGameStore = create<GameState>((set, get) => ({
@@ -143,10 +172,18 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   noiseEvents: [],
   noiseMeter: 0,
+  threatPhase: 'calm',
+  stalkRoomId: null,
+  recoveriesCount: 0,
+  lastRecoveryPenaltySec: 0,
+  lastAttackElapsedSec: null,
+
   escaped: false,
   escapedElapsedSec: null,
-  lastAttackElapsedSec: null,
+  timedOut: false,
+
   debugCoords: detectDebugCoords(),
+  debugQa: detectDebugQa(),
 
   setSelectedCase: (selectedCaseId) => {
     const manifest = getCaseById(selectedCaseId);
@@ -171,6 +208,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setStereoScale: (stereoScale) =>
     set({ stereoScale: Math.max(0.5, Math.min(1.5, stereoScale)) }),
   toggleFlashlight: () => set((s) => ({ flashlightOn: !s.flashlightOn })),
+  setFlashlight: (flashlightOn) => set({ flashlightOn }),
   toggleAudioMuted: () => set((s) => ({ audioMuted: !s.audioMuted })),
   setPortraitPaused: (portraitPaused) => set({ portraitPaused }),
 
@@ -179,8 +217,9 @@ export const useGameStore = create<GameState>((set, get) => ({
     const manifest = getCaseById(state.selectedCaseId);
     const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
     const nextSeed = generateRunSeed();
+    const hasIntro = Boolean(manifest.intro && manifest.intro.beats.length > 0);
     set({
-      screen: 'explore',
+      screen: hasIntro ? 'intro' : 'explore',
       currentRoomId: manifest.startingRoomId,
       roomInitialPan: startRoom?.initialPan ?? 0.5,
       activeCloseupId: null,
@@ -202,9 +241,27 @@ export const useGameStore = create<GameState>((set, get) => ({
       counterweightPlacements: {},
       noiseEvents: [],
       noiseMeter: 0,
+      threatPhase: 'calm',
+      stalkRoomId: null,
+      recoveriesCount: 0,
+      lastRecoveryPenaltySec: 0,
+      lastAttackElapsedSec: null,
       escaped: false,
       escapedElapsedSec: null,
-      lastAttackElapsedSec: null,
+      timedOut: false,
+    });
+  },
+
+  finishIntro: () => {
+    const manifest = getCaseById(get().selectedCaseId);
+    const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
+    set({
+      screen: 'explore',
+      currentRoomId: manifest.startingRoomId,
+      roomInitialPan: startRoom?.initialPan ?? 0.5,
+      flashlightOn: true,
+      remainingSec: manifest.durationSec,
+      threatPhase: 'calm',
     });
   },
 
@@ -237,36 +294,95 @@ export const useGameStore = create<GameState>((set, get) => ({
       counterweightPlacements: {},
       noiseEvents: [],
       noiseMeter: 0,
+      threatPhase: 'calm',
+      stalkRoomId: null,
+      recoveriesCount: 0,
+      lastRecoveryPenaltySec: 0,
+      lastAttackElapsedSec: null,
       escaped: false,
       escapedElapsedSec: null,
-      lastAttackElapsedSec: null,
+      timedOut: false,
     });
   },
 
   tickSecond: () => {
-    const { screen, remainingSec, portraitPaused, escaped } = get();
-    if (screen !== 'explore' || remainingSec <= 0 || portraitPaused || escaped) return;
+    const { screen, remainingSec, portraitPaused, escaped, timedOut } = get();
+    if (screen !== 'explore' || portraitPaused || escaped || timedOut) return;
+    if (remainingSec <= 1) {
+      set({
+        remainingSec: 0,
+        timedOut: true,
+        activeCloseupId: null,
+        fieldNotesOpen: false,
+        threatPhase: 'calm',
+        stalkRoomId: null,
+      });
+      return;
+    }
     set((s) => ({
       remainingSec: Math.max(0, s.remainingSec - 1),
-      noiseMeter: Math.max(0, s.noiseMeter - 0.012),
+      noiseMeter: Math.max(0, s.noiseMeter - 0.008),
     }));
   },
 
-  applyCheckpointPenalty: () => {
+  setRemainingSec: (sec) => {
+    const clamped = Math.max(0, Math.round(sec));
+    if (clamped === 0) {
+      set({
+        remainingSec: 0,
+        timedOut: true,
+        activeCloseupId: null,
+        fieldNotesOpen: false,
+        threatPhase: 'calm',
+        stalkRoomId: null,
+      });
+    } else {
+      set({ remainingSec: clamped });
+    }
+  },
+
+  setThreatPhase: (threatPhase) => set({ threatPhase }),
+  setStalkRoomId: (stalkRoomId) => set({ stalkRoomId }),
+
+  isAttackOnCooldown: () => {
     const state = get();
+    if (state.lastAttackElapsedSec === null) return false;
     const manifest = getCaseById(state.selectedCaseId);
     const elapsed = manifest.durationSec - state.remainingSec;
-    if (
-      state.lastAttackElapsedSec !== null &&
-      elapsed - state.lastAttackElapsedSec < manifest.threat.attackCooldownSec
-    ) {
-      return;
-    }
+    return elapsed - state.lastAttackElapsedSec < manifest.threat.attackCooldownSec;
+  },
+
+  getCooldownRemainingSec: () => {
+    const state = get();
+    if (state.lastAttackElapsedSec === null) return 0;
+    const manifest = getCaseById(state.selectedCaseId);
+    const elapsed = manifest.durationSec - state.remainingSec;
+    return Math.max(0, manifest.threat.attackCooldownSec - (elapsed - state.lastAttackElapsedSec));
+  },
+
+  completeCheckpointRecovery: () => {
+    const state = get();
+    const manifest = getCaseById(state.selectedCaseId);
+    const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
     const penalty = manifest.threat.checkpointPenaltySec[state.difficulty];
+    const nextRemaining = Math.max(0, state.remainingSec - penalty);
+    const elapsedAfterPenalty = manifest.durationSec - nextRemaining;
+
+    // Preserves solvedPuzzles, partial machine states, and collectedClueIds 100% intact!
     set({
-      remainingSec: Math.max(0, state.remainingSec - penalty),
-      lastAttackElapsedSec: elapsed,
+      remainingSec: nextRemaining,
+      timedOut: nextRemaining === 0,
+      currentRoomId: manifest.startingRoomId,
+      roomInitialPan: startRoom?.initialPan ?? 0.5,
+      activeCloseupId: null,
+      fieldNotesOpen: false,
+      flashlightOn: true,
       noiseMeter: 0,
+      threatPhase: 'calm',
+      stalkRoomId: null,
+      recoveriesCount: state.recoveriesCount + 1,
+      lastRecoveryPenaltySec: penalty,
+      lastAttackElapsedSec: elapsedAfterPenalty,
     });
   },
 
@@ -328,7 +444,6 @@ export const useGameStore = create<GameState>((set, get) => ({
         string | null,
         string | null,
       ];
-      // Prevent duplicating same cartridge in both slots
       if (cartridgeId !== null) {
         const other: 0 | 1 = slotIndex === 0 ? 1 : 0;
         if (next[other] === cartridgeId) {
@@ -348,7 +463,6 @@ export const useGameStore = create<GameState>((set, get) => ({
       if (notch === null) {
         delete next[weightId];
       } else {
-        // One weight per notch: if another weight already hangs at `notch`, return it to shelf
         for (const [k, existingNotch] of Object.entries(next)) {
           if (existingNotch === notch && k !== weightId) {
             delete next[k];
@@ -371,10 +485,14 @@ export const useGameStore = create<GameState>((set, get) => ({
           isEscaped && s.escapedElapsedSec === null
             ? manifest.durationSec - s.remainingSec
             : s.escapedElapsedSec,
+        threatPhase: isEscaped ? 'calm' : s.threatPhase,
+        stalkRoomId: isEscaped ? null : s.stalkRoomId,
+        activeCloseupId: isEscaped ? null : s.activeCloseupId,
+        fieldNotesOpen: isEscaped ? false : s.fieldNotesOpen,
       };
     }),
 
-  recordNoise: (kind, intensity = 0.28) =>
+  recordNoise: (kind, intensity = 0.30) =>
     set((s) => {
       const manifest = getCaseById(s.selectedCaseId);
       const elapsedSec = manifest.durationSec - s.remainingSec;
@@ -383,4 +501,6 @@ export const useGameStore = create<GameState>((set, get) => ({
         noiseMeter: Math.min(1, s.noiseMeter + intensity),
       };
     }),
+
+  resetNoiseMeter: () => set({ noiseMeter: 0 }),
 }));

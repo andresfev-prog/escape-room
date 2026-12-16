@@ -19,10 +19,20 @@ export interface WebGL2AnaglyphProps {
   fitMode?: FitMode;
   anaglyphEnabled: boolean;
   stereoScale: number;
+  /** Optional extra stereo separation multiplier (e.g. aggressive 3D jumpscare pop-out) */
+  stereoBoost?: number;
   flashlightOn: boolean;
   ambientLevel?: number;
   lightRadius?: number;
   dustAmount?: number;
+  /** Cinematic zoom >= 1.0 */
+  zoom?: number;
+  /** Normalized top-down zoom focus point [0..1, 0..1] */
+  zoomFocus?: [number, number];
+  /** Camera shake amplitude [0..1] */
+  shakeIntensity?: number;
+  /** Optional override multiplier for electromagnetic light flicker */
+  flickerOverride?: number;
   pannable?: boolean;
   initialPan?: number;
   /** Optional external pan nudge (e.g. clicking an idle-only directional chevron) */
@@ -100,10 +110,15 @@ export function WebGL2AnaglyphCanvas({
   fitMode = 'cover',
   anaglyphEnabled,
   stereoScale,
+  stereoBoost = 1.0,
   flashlightOn,
   ambientLevel = 0.2,
   lightRadius = 0.54,
   dustAmount = 0.85,
+  zoom = 1.0,
+  zoomFocus = [0.5, 0.5],
+  shakeIntensity = 0,
+  flickerOverride,
   pannable = false,
   initialPan = 0.5,
   panRequest = null,
@@ -131,10 +146,16 @@ export function WebGL2AnaglyphCanvas({
     fitMode,
     anaglyphEnabled,
     stereoScale,
+    stereoBoost,
     flashlightOn,
     ambientLevel,
     lightRadius,
     dustAmount,
+    zoom,
+    zoomFocusX: zoomFocus[0],
+    zoomFocusY: zoomFocus[1],
+    shakeIntensity,
+    flickerOverride,
     convergencePlane: scene.convergencePlane,
     maxStereoSeparation: scene.maxStereoSeparation,
     pannable,
@@ -171,10 +192,16 @@ export function WebGL2AnaglyphCanvas({
     st.fitMode = fitMode;
     st.anaglyphEnabled = anaglyphEnabled;
     st.stereoScale = stereoScale;
+    st.stereoBoost = stereoBoost;
     st.flashlightOn = flashlightOn;
     st.ambientLevel = ambientLevel;
     st.lightRadius = lightRadius;
     st.dustAmount = dustAmount;
+    st.zoom = zoom;
+    st.zoomFocusX = zoomFocus[0];
+    st.zoomFocusY = zoomFocus[1];
+    st.shakeIntensity = shakeIntensity;
+    st.flickerOverride = flickerOverride;
     st.convergencePlane = scene.convergencePlane;
     st.maxStereoSeparation = scene.maxStereoSeparation;
     st.pannable = pannable;
@@ -184,10 +211,16 @@ export function WebGL2AnaglyphCanvas({
     fitMode,
     anaglyphEnabled,
     stereoScale,
+    stereoBoost,
     flashlightOn,
     ambientLevel,
     lightRadius,
     dustAmount,
+    zoom,
+    zoomFocus[0],
+    zoomFocus[1],
+    shakeIntensity,
+    flickerOverride,
     scene.convergencePlane,
     scene.maxStereoSeparation,
     pannable,
@@ -269,6 +302,8 @@ export function WebGL2AnaglyphCanvas({
       uTexResolution: gl.getUniformLocation(program, 'uTexResolution'),
       uPan: gl.getUniformLocation(program, 'uPan'),
       uFitMode: gl.getUniformLocation(program, 'uFitMode'),
+      uZoom: gl.getUniformLocation(program, 'uZoom'),
+      uZoomFocus: gl.getUniformLocation(program, 'uZoomFocus'),
       uParallax: gl.getUniformLocation(program, 'uParallax'),
       uTime: gl.getUniformLocation(program, 'uTime'),
       uAnaglyph: gl.getUniformLocation(program, 'uAnaglyph'),
@@ -344,10 +379,23 @@ export function WebGL2AnaglyphCanvas({
       const targetLightVal = st.flashlightOn ? 1.0 : 0.0;
       st.lightSmoothOn += (targetLightVal - st.lightSmoothOn) * Math.min(1, dt * 16);
 
-      const flicker =
+      const baseFlicker =
         0.975 +
         0.015 * Math.sin(elapsed * 7.3) +
         0.01 * Math.sin(elapsed * 19.1);
+      const flicker =
+        st.flickerOverride !== undefined ? baseFlicker * st.flickerOverride : baseFlicker;
+
+      // Procedural high-frequency camera shake driven by shakeIntensity [0..1]
+      let shakeX = 0;
+      let shakeY = 0;
+      if (st.shakeIntensity > 0.001) {
+        const amp = st.shakeIntensity * 0.024;
+        shakeX =
+          (Math.sin(elapsed * 67.0) * 0.55 + Math.cos(elapsed * 113.0) * 0.45) * amp;
+        shakeY =
+          (Math.cos(elapsed * 79.0) * 0.55 + Math.sin(elapsed * 127.0) * 0.45) * amp;
+      }
 
       // Sync projected DOM overlay container 1:1 with the exact WebGL scene rectangle
       const box = computeSceneLayerBox(
@@ -408,13 +456,15 @@ export function WebGL2AnaglyphCanvas({
         gl.uniform2f(uniforms.uTexResolution, st.texW, st.texH);
         gl.uniform1f(uniforms.uPan, st.pan);
         gl.uniform1f(uniforms.uFitMode, st.fitMode === 'contain' ? 1.0 : 0.0);
+        gl.uniform1f(uniforms.uZoom, Math.max(1.0, st.zoom));
+        gl.uniform2f(uniforms.uZoomFocus, st.zoomFocusX, st.zoomFocusY);
         gl.uniform2f(uniforms.uParallax, st.parallaxX, st.parallaxY);
         gl.uniform1f(uniforms.uTime, elapsed);
         gl.uniform1f(uniforms.uAnaglyph, st.anaglyphEnabled ? 1.0 : 0.0);
         gl.uniform1f(uniforms.uConvergence, st.convergencePlane);
         gl.uniform1f(
           uniforms.uStereoSeparation,
-          st.maxStereoSeparation * st.stereoScale
+          st.maxStereoSeparation * st.stereoScale * st.stereoBoost
         );
         gl.uniform2f(uniforms.uLightUv, st.lightUvX, 1.0 - st.lightUvY);
         gl.uniform1f(uniforms.uLightOn, st.lightSmoothOn);
@@ -422,7 +472,7 @@ export function WebGL2AnaglyphCanvas({
         gl.uniform1f(uniforms.uAmbientLevel, st.ambientLevel);
         gl.uniform1f(uniforms.uFlicker, flicker);
         gl.uniform1f(uniforms.uDustAmount, st.dustAmount);
-        gl.uniform2f(uniforms.uShakeOffset, 0.0, 0.0);
+        gl.uniform2f(uniforms.uShakeOffset, shakeX, shakeY);
 
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }

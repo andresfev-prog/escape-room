@@ -20,11 +20,18 @@ export type SoundId =
   | 'latch_unlock'
   | 'bolt_clang'
   | 'weight_clink'
-  | 'blastdoor_open';
+  | 'blastdoor_open'
+  | 'intro_steps'
+  | 'power_drop'
+  | 'blastdoor_slam'
+  | 'threat_approach'
+  | 'threat_pass'
+  | 'lockdown_seal';
 
 class OfflineAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private limiter: DynamicsCompressorNode | null = null;
   private ambientNodes: AudioNode[] = [];
   private ambientActive = false;
   private muted = false;
@@ -33,12 +40,24 @@ class OfflineAudioEngine {
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : 0.72;
-      this.masterGain.connect(this.ctx.destination);
+
+      // Safe output limiter protecting students' ears on headphones during jumpscare peaks
+      this.limiter = this.ctx.createDynamicsCompressor();
+      this.limiter.threshold.value = -10;
+      this.limiter.knee.value = 6;
+      this.limiter.ratio.value = 12;
+      this.limiter.attack.value = 0.003;
+      this.limiter.release.value = 0.16;
+
+      this.masterGain.connect(this.limiter);
+      this.limiter.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume();
@@ -542,6 +561,218 @@ class OfflineAudioEngine {
         rg.connect(panner);
         rumble.start(now + 0.15);
         rumble.stop(now + 1.5);
+        break;
+      }
+
+      case 'intro_steps': {
+        // Wet concrete corridor footsteps with subtle stereo L/R alternation
+        [0, 0.72, 1.44, 2.18].forEach((offset, idx) => {
+          const stepPan = ctx.createStereoPanner();
+          stepPan.pan.value = idx % 2 === 0 ? -0.18 : 0.18;
+          stepPan.connect(this.masterGain!);
+
+          const thump = ctx.createOscillator();
+          const tg = ctx.createGain();
+          thump.type = 'sine';
+          thump.frequency.setValueAtTime(92, now + offset);
+          thump.frequency.exponentialRampToValueAtTime(38, now + offset + 0.12);
+          tg.gain.setValueAtTime(0.24, now + offset);
+          tg.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
+          thump.connect(tg);
+          tg.connect(stepPan);
+          thump.start(now + offset);
+          thump.stop(now + offset + 0.18);
+
+          // Tiny wet grit click
+          const nLen = Math.floor(ctx.sampleRate * 0.05);
+          const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
+          const nd = nBuf.getChannelData(0);
+          for (let i = 0; i < nLen; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nLen);
+          const nSrc = ctx.createBufferSource();
+          nSrc.buffer = nBuf;
+          const hp = ctx.createBiquadFilter();
+          hp.type = 'bandpass';
+          hp.frequency.value = 1450;
+          const ng = ctx.createGain();
+          ng.gain.value = 0.14;
+          nSrc.connect(hp);
+          hp.connect(ng);
+          ng.connect(stepPan);
+          nSrc.start(now + offset);
+        });
+        break;
+      }
+
+      case 'power_drop': {
+        // Industrial transformer whine winding down to blackout
+        const whine = ctx.createOscillator();
+        const wg = ctx.createGain();
+        whine.type = 'sawtooth';
+        whine.frequency.setValueAtTime(210, now);
+        whine.frequency.exponentialRampToValueAtTime(32, now + 1.35);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(640, now);
+        lp.frequency.exponentialRampToValueAtTime(90, now + 1.35);
+        wg.gain.setValueAtTime(0.24, now);
+        wg.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+        whine.connect(lp);
+        lp.connect(wg);
+        wg.connect(panner);
+        whine.start(now);
+        whine.stop(now + 1.5);
+        break;
+      }
+
+      case 'blastdoor_slam': {
+        // Massive pneumatic airlock seal impact
+        const sub = ctx.createOscillator();
+        const sg = ctx.createGain();
+        sub.type = 'triangle';
+        sub.frequency.setValueAtTime(125, now);
+        sub.frequency.exponentialRampToValueAtTime(26, now + 0.45);
+        sg.gain.setValueAtTime(0.62, now);
+        sg.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+        sub.connect(sg);
+        sg.connect(panner);
+        sub.start(now);
+        sub.stop(now + 0.58);
+
+        [185, 290, 520].forEach((freq, i) => {
+          const m = ctx.createOscillator();
+          const mg = ctx.createGain();
+          m.type = 'square';
+          m.frequency.setValueAtTime(freq, now);
+          m.frequency.exponentialRampToValueAtTime(freq * 0.68, now + 0.32);
+          mg.gain.setValueAtTime(0.16 / (i + 1), now);
+          mg.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          m.connect(mg);
+          mg.connect(panner);
+          m.start(now);
+          m.stop(now + 0.38);
+        });
+        break;
+      }
+
+      case 'threat_approach': {
+        // Directional binaural heavy stalker footsteps + raspy visor respirator static
+        [0, 0.72, 1.42, 2.1, 2.75].forEach((offset, idx) => {
+          const stepPan = ctx.createStereoPanner();
+          stepPan.pan.value = -0.65 + idx * 0.32;
+          stepPan.connect(this.masterGain!);
+
+          const boom = ctx.createOscillator();
+          const bg = ctx.createGain();
+          boom.type = 'sine';
+          boom.frequency.setValueAtTime(84 + idx * 4, now + offset);
+          boom.frequency.exponentialRampToValueAtTime(28, now + offset + 0.22);
+          bg.gain.setValueAtTime(0.32 + idx * 0.05, now + offset);
+          bg.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.28);
+          boom.connect(bg);
+          bg.connect(stepPan);
+          boom.start(now + offset);
+          boom.stop(now + offset + 0.3);
+        });
+
+        // Metallic filtered respirator inhale
+        const len = Math.floor(ctx.sampleRate * 1.9);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const env = Math.sin(t * Math.PI) * (0.55 + 0.45 * Math.sin(t * 14));
+          d[i] = (Math.random() * 2 - 1) * env;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 720;
+        bp.Q.value = 4.2;
+        const rg = ctx.createGain();
+        rg.gain.value = 0.22;
+        src.connect(bp);
+        bp.connect(rg);
+        rg.connect(panner);
+        src.start(now + 0.45);
+        break;
+      }
+
+      case 'threat_pass': {
+        // Spatial left-to-right shadow sweep + low breathing fading away (survival relief)
+        const sweepPan = ctx.createStereoPanner();
+        sweepPan.pan.setValueAtTime(-0.85, now);
+        sweepPan.pan.linearRampToValueAtTime(0.85, now + 2.4);
+        sweepPan.connect(this.masterGain!);
+
+        const len = Math.floor(ctx.sampleRate * 2.5);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const env = Math.sin(t * Math.PI);
+          d[i] = (Math.random() * 2 - 1) * env * 0.45;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(540, now);
+        bp.frequency.linearRampToValueAtTime(280, now + 2.4);
+        bp.Q.value = 2.6;
+        const g = ctx.createGain();
+        g.gain.value = 0.32;
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(sweepPan);
+        src.start(now);
+
+        // Subtle calm chord exhale at end of pass
+        const relief = ctx.createOscillator();
+        const rlg = ctx.createGain();
+        relief.type = 'sine';
+        relief.frequency.value = 196;
+        rlg.gain.setValueAtTime(0.001, now + 2.1);
+        rlg.gain.linearRampToValueAtTime(0.09, now + 2.35);
+        rlg.gain.exponentialRampToValueAtTime(0.001, now + 3.0);
+        relief.connect(rlg);
+        rlg.connect(panner);
+        relief.start(now + 2.1);
+        relief.stop(now + 3.05);
+        break;
+      }
+
+      case 'lockdown_seal': {
+        // Definitive 00:00 blackout lockdown klaxon + grid shutdown
+        [0, 0.52].forEach((offset) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(148, now + offset);
+          osc.frequency.linearRampToValueAtTime(118, now + offset + 0.42);
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 420;
+          g.gain.setValueAtTime(0.28, now + offset);
+          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.46);
+          osc.connect(lp);
+          lp.connect(g);
+          g.connect(panner);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.48);
+        });
+
+        const drop = ctx.createOscillator();
+        const dg = ctx.createGain();
+        drop.type = 'triangle';
+        drop.frequency.setValueAtTime(92, now + 0.95);
+        drop.frequency.exponentialRampToValueAtTime(24, now + 1.85);
+        dg.gain.setValueAtTime(0.45, now + 0.95);
+        dg.gain.exponentialRampToValueAtTime(0.001, now + 1.95);
+        drop.connect(dg);
+        dg.connect(panner);
+        drop.start(now + 0.95);
+        drop.stop(now + 2.0);
         break;
       }
     }

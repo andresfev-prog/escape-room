@@ -275,6 +275,7 @@ def main() -> None:
         ("8.jpg", "closeup_counterweight", 1920, 1080, "closeup", 2.0),
         ("12.jpg", "enemy_jumpscare_01", 1920, 1080, "jumpscare", 2.0),
         ("13.jpg", "enemy_jumpscare_02", 1920, 1080, "jumpscare", 2.0),
+        ("16.jpg", "ending_escape", 1920, 1080, "room", 2.2),
     ]
 
     print("Loading Depth-Anything-V2-Small on CPU...")

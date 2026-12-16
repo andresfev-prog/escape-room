@@ -10,6 +10,9 @@ import { CounterweightLockView } from '../cases/physics-blackout/puzzles/Counter
 
 interface MachineCloseupViewProps {
   closeup: MachineCloseupDefinition;
+  flickerOverride?: number;
+  warningShake?: number;
+  threatStripMessage?: string | null;
   onStepBack: () => void;
   onOpenFieldNotes: () => void;
   onToggleFullscreen?: () => void;
@@ -25,6 +28,9 @@ interface MachineCloseupViewProps {
  */
 export function MachineCloseupView({
   closeup,
+  flickerOverride,
+  warningShake = 0,
+  threatStripMessage = null,
   onStepBack,
   onOpenFieldNotes,
   onToggleFullscreen,
@@ -43,6 +49,7 @@ export function MachineCloseupView({
     fuseMode,
     fuseSlots,
     counterweightPlacements,
+    threatPhase,
     toggleAnaglyph,
     toggleFlashlight,
     toggleBreakerSwitch,
@@ -61,6 +68,7 @@ export function MachineCloseupView({
   }, [closeup.id]);
 
   const mountAccent = toDuboisOverlayColor(DIEGETIC_PALETTE.amberMuted, anaglyphEnabled);
+  const urgentKillLight = threatPhase === 'warning' && flashlightOn;
 
   const defaultLine = (() => {
     if (closeup.id === 'breaker_panel') {
@@ -97,9 +105,11 @@ export function MachineCloseupView({
         anaglyphEnabled={anaglyphEnabled}
         stereoScale={stereoScale}
         flashlightOn={flashlightOn}
-        ambientLevel={0.38}
+        ambientLevel={threatPhase === 'passing' ? 0.08 : 0.38}
         lightRadius={0.74}
         dustAmount={0.38}
+        shakeIntensity={warningShake}
+        flickerOverride={flickerOverride}
         pannable={false}
         interactiveLight={true}
         debugCoords={debugCoords}
@@ -192,14 +202,15 @@ export function MachineCloseupView({
           </button>
           <button
             type="button"
-            className={`hud-btn ${flashlightOn ? 'is-lit' : ''}`}
+            className={`hud-btn ${flashlightOn ? 'is-lit' : ''} ${urgentKillLight ? 'is-urgent-action' : ''}`}
             aria-pressed={flashlightOn}
+            data-hud-light="true"
             onClick={() => {
               audioEngine.play('flashlight_toggle');
               toggleFlashlight();
             }}
           >
-            LIGHT
+            {urgentKillLight ? 'LIGHT OFF!' : 'LIGHT'}
           </button>
           <button
             type="button"
@@ -225,11 +236,14 @@ export function MachineCloseupView({
         </div>
       </header>
 
-      {/* Minimalist 1-line contextual strip */}
-      <footer className="bottom-context-strip" aria-live="polite">
-        <span className="strip-sector">{closeup.title}</span>
+      {/* Minimalist 1-line contextual strip (threat warning overrides when active) */}
+      <footer
+        className={`bottom-context-strip ${threatStripMessage ? 'is-threat-alert' : ''}`}
+        aria-live="polite"
+      >
+        <span className="strip-sector">{threatStripMessage ? 'WARNING' : closeup.title}</span>
         <span className="strip-divider" aria-hidden="true">|</span>
-        <span className="strip-hint">{statusLine ?? defaultLine}</span>
+        <span className="strip-hint">{threatStripMessage ?? statusLine ?? defaultLine}</span>
       </footer>
     </div>
   );

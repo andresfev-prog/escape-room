@@ -29,6 +29,8 @@ uniform vec2  uResolution;       // canvas pixel dimensions
 uniform vec2  uTexResolution;    // source image pixel dimensions
 uniform float uPan;              // horizontal panoramic pan [0..1]
 uniform float uFitMode;          // 0.0 = cover (panoramic rooms), 1.0 = contain (machine close-ups)
+uniform float uZoom;             // cinematic camera zoom (>= 1.0)
+uniform vec2  uZoomFocus;        // normalized top-down focus point for zoom (default 0.5, 0.5)
 uniform vec2  uParallax;         // subtle pointer parallax [-1..1]
 uniform float uTime;             // seconds
 
@@ -72,6 +74,12 @@ vec2 screenToSceneUv(vec2 screenUv) {
 
   // Convert to top-down [0..1] to match WebGL texture row 0 = image top
   vec2 uv = vec2(screenUv.x + uShakeOffset.x, (1.0 - screenUv.y) - uShakeOffset.y);
+
+  // Apply cinematic zoom around focal point
+  float z = max(1.0, uZoom);
+  if (z > 1.0001) {
+    uv = (uv - uZoomFocus) / z + uZoomFocus;
+  }
 
   if (uFitMode > 0.5) {
     // CONTAIN: preserves 100% of machine close-ups on 20:9 phones and 16:10 tablets
