@@ -632,44 +632,64 @@ function buildPanoramicRoom(roomKey: string): TextureSourcePair {
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = (e) => reject(new Error(`Failed to load texture: ${src} (${String(e)})`));
     img.src = src;
   });
 }
 
+const inflightCache = new Map<string, Promise<TextureSourcePair>>();
+
 /**
  * Loads either a procedural placeholder scene pair or real Google Flow .webp + _depth.webp assets.
  */
-export async function loadSceneTexturePair(
+export function loadSceneTexturePair(
   rgbSource: string,
   depthSource: string
 ): Promise<TextureSourcePair> {
   const cacheKey = `${rgbSource}|${depthSource}`;
   const cached = pairCache.get(cacheKey);
-  if (cached) return cached;
+  if (cached) return Promise.resolve(cached);
 
-  let pair: TextureSourcePair;
-  if (rgbSource.startsWith('procedural:')) {
-    const key = rgbSource.slice('procedural:'.length);
-    if (key === 'calibration_gear') {
-      pair = buildCalibrationGear();
-    } else if (key === 'lobby_keyart') {
-      pair = buildLobbyKeyart();
+  const inflight = inflightCache.get(cacheKey);
+  if (inflight) return inflight;
+
+  const task = (async () => {
+    let pair: TextureSourcePair;
+    if (rgbSource.startsWith('procedural:')) {
+      const key = rgbSource.slice('procedural:'.length);
+      if (key === 'calibration_gear') {
+        pair = buildCalibrationGear();
+      } else if (key === 'lobby_keyart') {
+        pair = buildLobbyKeyart();
+      } else {
+        pair = buildPanoramicRoom(key);
+      }
     } else {
-      pair = buildPanoramicRoom(key);
+      const [color, depth] = await Promise.all([loadImage(rgbSource), loadImage(depthSource)]);
+      pair = {
+        color,
+        depth,
+        width: color.naturalWidth || color.width,
+        height: color.naturalHeight || color.height,
+      };
     }
-  } else {
-    const [color, depth] = await Promise.all([loadImage(rgbSource), loadImage(depthSource)]);
-    pair = {
-      color,
-      depth,
-      width: color.naturalWidth || color.width,
-      height: color.naturalHeight || color.height,
-    };
-  }
 
-  pairCache.set(cacheKey, pair);
-  return pair;
+    pairCache.set(cacheKey, pair);
+    inflightCache.delete(cacheKey);
+    return pair;
+  })();
+
+  inflightCache.set(cacheKey, task);
+  return task;
+}
+
+/** Silently preloads adjacent room/closeup texture pairs in background */
+export function preloadSceneTexturePair(rgbSource: string, depthSource: string): void {
+  void loadSceneTexturePair(rgbSource, depthSource).catch(() => {
+    // Non-fatal background preload
+  });
 }

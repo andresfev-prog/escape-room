@@ -9,11 +9,11 @@
   "durationSec": 600,
   "startingRoomId": "room1_airlock",
   "lobbyScene": {
-    "rgb": "procedural:lobby_keyart",
-    "depth": "procedural:lobby_keyart",
+    "rgb": "./assets/cases/physics-blackout/lobby_keyart_rgb.webp",
+    "depth": "./assets/cases/physics-blackout/lobby_keyart_depth.webp",
     "aspect": "16:9",
     "convergencePlane": 0.45,
-    "maxStereoSeparation": 0.015
+    "maxStereoSeparation": 0.014
   },
   "calibration": {
     "breakerMaxSwitchesJunior": 4,
@@ -32,19 +32,21 @@
     },
     "attackCooldownSec": 90,
     "flashlightReactionSec": 3.5,
+    "stalkSilhouetteImage": "./assets/cases/physics-blackout/enemy_stalk_silhouette.webp",
+    "passShadowImage": "./assets/cases/physics-blackout/enemy_pass_shadow.webp",
     "jumpscareFrames": [
       {
-        "rgb": "procedural:jumpscare_01",
-        "depth": "procedural:jumpscare_01",
+        "rgb": "./assets/cases/physics-blackout/enemy_jumpscare_01_rgb.webp",
+        "depth": "./assets/cases/physics-blackout/enemy_jumpscare_01_depth.webp",
         "aspect": "16:9",
-        "convergencePlane": 0.4,
+        "convergencePlane": 0.42,
         "maxStereoSeparation": 0.024
       },
       {
-        "rgb": "procedural:jumpscare_02",
-        "depth": "procedural:jumpscare_02",
+        "rgb": "./assets/cases/physics-blackout/enemy_jumpscare_02_rgb.webp",
+        "depth": "./assets/cases/physics-blackout/enemy_jumpscare_02_depth.webp",
         "aspect": "16:9",
-        "convergencePlane": 0.35,
+        "convergencePlane": 0.36,
         "maxStereoSeparation": 0.032
       }
     ]
@@ -54,12 +56,13 @@
       "id": "room1_airlock",
       "code": "SECTOR B4-01",
       "title": "Primary Airlock",
+      "ambientHint": "The blast door is locked mechanically and unpowered. Search the sector.",
       "scene": {
-        "rgb": "procedural:room1_airlock",
-        "depth": "procedural:room1_airlock",
+        "rgb": "./assets/cases/physics-blackout/room1_airlock_rgb.webp",
+        "depth": "./assets/cases/physics-blackout/room1_airlock_depth.webp",
         "aspect": "21:9",
         "convergencePlane": 0.45,
-        "maxStereoSeparation": 0.014
+        "maxStereoSeparation": 0.013
       },
       "initialPan": 0.5,
       "exits": {
@@ -71,29 +74,39 @@
         {
           "id": "hs_airlock_to_genbay",
           "kind": "door",
+          "label": "Generator Bay Door",
           "targetId": "room2_genbay",
-          "rect": { "x": 0.05, "y": 0.24, "w": 0.13, "h": 0.56 },
-          "directionHint": "left"
+          "rect": { "x": 0.068, "y": 0.19, "w": 0.108, "h": 0.72 },
+          "glintPoint": { "x": 0.152, "y": 0.565 },
+          "directionHint": "left",
+          "arrivalPan": 0.42
         },
         {
           "id": "hs_airlock_clue_1a",
           "kind": "clue",
+          "label": "Torn Locker Note",
           "targetId": "clue_1a_series_parallel",
-          "rect": { "x": 0.23, "y": 0.46, "w": 0.08, "h": 0.18 }
+          "rect": { "x": 0.236, "y": 0.42, "w": 0.056, "h": 0.155 },
+          "glintPoint": { "x": 0.264, "y": 0.495 }
         },
         {
           "id": "hs_airlock_counterweight",
           "kind": "puzzle",
+          "label": "Counterweight Blast Door Lock",
           "targetId": "counterweight_lock",
-          "rect": { "x": 0.41, "y": 0.34, "w": 0.18, "h": 0.36 },
+          "rect": { "x": 0.435, "y": 0.39, "w": 0.13, "h": 0.27 },
+          "glintPoint": { "x": 0.5, "y": 0.525 },
           "directionHint": "center"
         },
         {
           "id": "hs_airlock_to_workshop",
           "kind": "door",
+          "label": "Fuse Test Workshop Door",
           "targetId": "room3_workshop",
-          "rect": { "x": 0.82, "y": 0.24, "w": 0.13, "h": 0.56 },
-          "directionHint": "right"
+          "rect": { "x": 0.818, "y": 0.19, "w": 0.106, "h": 0.72 },
+          "glintPoint": { "x": 0.838, "y": 0.57 },
+          "directionHint": "right",
+          "arrivalPan": 0.45
         }
       ]
     },
@@ -101,31 +114,72 @@
       "id": "room2_genbay",
       "code": "SECTOR B4-02",
       "title": "Generator Bay",
+      "ambientHint": "A dead turbine hums softly. An open breaker box hangs on the concrete pillar.",
       "scene": {
-        "rgb": "procedural:room2_genbay",
-        "depth": "procedural:room2_genbay",
+        "rgb": "./assets/cases/physics-blackout/room2_genbay_rgb.webp",
+        "depth": "./assets/cases/physics-blackout/room2_genbay_depth.webp",
         "aspect": "21:9",
         "convergencePlane": 0.45,
-        "maxStereoSeparation": 0.014
+        "maxStereoSeparation": 0.013
       },
-      "initialPan": 0.5,
+      "initialPan": 0.45,
       "exits": {
         "left": "room1_airlock",
         "right": "room4_office"
       },
       "supportsStalking": true,
-      "hotspots": []
+      "stalkWindowRect": { "x": 0.688, "y": 0.11, "w": 0.175, "h": 0.57 },
+      "hotspots": [
+        {
+          "id": "hs_genbay_to_airlock",
+          "kind": "door",
+          "label": "Primary Airlock Bulkhead",
+          "targetId": "room1_airlock",
+          "rect": { "x": 0.042, "y": 0.21, "w": 0.152, "h": 0.55 },
+          "glintPoint": { "x": 0.126, "y": 0.505 },
+          "directionHint": "left",
+          "arrivalPan": 0.22
+        },
+        {
+          "id": "hs_genbay_clue_2b",
+          "kind": "clue",
+          "label": "Turbine Inspection Clipboard",
+          "targetId": "clue_2b_safe_current",
+          "rect": { "x": 0.398, "y": 0.445, "w": 0.062, "h": 0.165 },
+          "glintPoint": { "x": 0.428, "y": 0.525 }
+        },
+        {
+          "id": "hs_genbay_breaker",
+          "kind": "puzzle",
+          "label": "Main Breaker Panel",
+          "targetId": "breaker_panel",
+          "rect": { "x": 0.555, "y": 0.295, "w": 0.088, "h": 0.29 },
+          "glintPoint": { "x": 0.598, "y": 0.44 },
+          "directionHint": "center"
+        },
+        {
+          "id": "hs_genbay_to_office",
+          "kind": "door",
+          "label": "Archive Office Grate Door",
+          "targetId": "room4_office",
+          "rect": { "x": 0.872, "y": 0.11, "w": 0.122, "h": 0.82 },
+          "glintPoint": { "x": 0.902, "y": 0.545 },
+          "directionHint": "right",
+          "arrivalPan": 0.38
+        }
+      ]
     },
     {
       "id": "room3_workshop",
       "code": "SECTOR B4-03",
       "title": "Fuse Test Workshop",
+      "ambientHint": "High-voltage test bench ahead. Papers stick out from a drawer and toolbox.",
       "scene": {
-        "rgb": "procedural:room3_workshop",
-        "depth": "procedural:room3_workshop",
+        "rgb": "./assets/cases/physics-blackout/room3_workshop_rgb.webp",
+        "depth": "./assets/cases/physics-blackout/room3_workshop_depth.webp",
         "aspect": "21:9",
         "convergencePlane": 0.45,
-        "maxStereoSeparation": 0.014
+        "maxStereoSeparation": 0.013
       },
       "initialPan": 0.5,
       "exits": {
@@ -133,18 +187,65 @@
         "right": "room4_office"
       },
       "supportsStalking": false,
-      "hotspots": []
+      "hotspots": [
+        {
+          "id": "hs_workshop_to_airlock",
+          "kind": "door",
+          "label": "Primary Airlock Door",
+          "targetId": "room1_airlock",
+          "rect": { "x": 0.072, "y": 0.14, "w": 0.145, "h": 0.66 },
+          "glintPoint": { "x": 0.19, "y": 0.47 },
+          "directionHint": "left",
+          "arrivalPan": 0.78
+        },
+        {
+          "id": "hs_workshop_fuse",
+          "kind": "puzzle",
+          "label": "High-Load Fuse Console",
+          "targetId": "fuse_console",
+          "rect": { "x": 0.362, "y": 0.385, "w": 0.212, "h": 0.215 },
+          "glintPoint": { "x": 0.476, "y": 0.475 },
+          "directionHint": "center"
+        },
+        {
+          "id": "hs_workshop_clue_2a",
+          "kind": "clue",
+          "label": "Workbench Drawer Schematic",
+          "targetId": "clue_2a_ohm_rules",
+          "rect": { "x": 0.678, "y": 0.525, "w": 0.102, "h": 0.125 },
+          "glintPoint": { "x": 0.722, "y": 0.575 }
+        },
+        {
+          "id": "hs_workshop_clue_3a",
+          "kind": "clue",
+          "label": "Toolbox Balance Note",
+          "targetId": "clue_3a_torque_rule",
+          "rect": { "x": 0.812, "y": 0.54, "w": 0.064, "h": 0.115 },
+          "glintPoint": { "x": 0.844, "y": 0.595 }
+        },
+        {
+          "id": "hs_workshop_to_office",
+          "kind": "door",
+          "label": "Archive Office Passage",
+          "targetId": "room4_office",
+          "rect": { "x": 0.892, "y": 0.12, "w": 0.098, "h": 0.72 },
+          "glintPoint": { "x": 0.96, "y": 0.48 },
+          "directionHint": "right",
+          "arrivalPan": 0.66
+        }
+      ]
     },
     {
       "id": "room4_office",
       "code": "SECTOR B4-04",
       "title": "Chief Engineer's Archive",
+      "ambientHint": "Scattered blueprints and filing cabinets. Something shifts beyond the frosted glass.",
       "scene": {
-        "rgb": "procedural:room4_office",
-        "depth": "procedural:room4_office",
+        "rgb": "./assets/cases/physics-blackout/room4_office_rgb.webp",
+        "depth": "./assets/cases/physics-blackout/room4_office_depth.webp",
         "aspect": "21:9",
         "convergencePlane": 0.45,
-        "maxStereoSeparation": 0.014
+        "maxStereoSeparation": 0.013
       },
       "initialPan": 0.5,
       "exits": {
@@ -152,7 +253,307 @@
         "right": "room3_workshop"
       },
       "supportsStalking": true,
-      "hotspots": []
+      "stalkWindowRect": { "x": 0.618, "y": 0.18, "w": 0.138, "h": 0.39 },
+      "hotspots": [
+        {
+          "id": "hs_office_to_genbay",
+          "kind": "door",
+          "label": "Generator Bay Door",
+          "targetId": "room2_genbay",
+          "rect": { "x": 0.004, "y": 0.08, "w": 0.092, "h": 0.84 },
+          "glintPoint": { "x": 0.068, "y": 0.515 },
+          "directionHint": "left",
+          "arrivalPan": 0.74
+        },
+        {
+          "id": "hs_office_clue_1b",
+          "kind": "clue",
+          "label": "Filing Cabinet Maintenance Log",
+          "targetId": "clue_1b_breaker_log",
+          "rect": { "x": 0.21, "y": 0.485, "w": 0.076, "h": 0.145 },
+          "glintPoint": { "x": 0.246, "y": 0.545 }
+        },
+        {
+          "id": "hs_office_clue_3b",
+          "kind": "clue",
+          "label": "Airlock Counterweight Blueprint",
+          "targetId": "clue_3b_weight_blueprint",
+          "rect": { "x": 0.435, "y": 0.565, "w": 0.165, "h": 0.14 },
+          "glintPoint": { "x": 0.518, "y": 0.625 }
+        },
+        {
+          "id": "hs_office_clue_2c_senior",
+          "kind": "clue",
+          "label": "Parallel Load Addendum",
+          "targetId": "clue_2c_senior_parallel",
+          "rect": { "x": 0.605, "y": 0.605, "w": 0.092, "h": 0.11 },
+          "glintPoint": { "x": 0.648, "y": 0.65 },
+          "difficultyOnly": "senior"
+        },
+        {
+          "id": "hs_office_to_workshop",
+          "kind": "door",
+          "label": "Fuse Workshop Exit",
+          "targetId": "room3_workshop",
+          "rect": { "x": 0.858, "y": 0.11, "w": 0.1, "h": 0.75 },
+          "glintPoint": { "x": 0.908, "y": 0.52 },
+          "directionHint": "right",
+          "arrivalPan": 0.76
+        }
+      ]
+    }
+  ],
+  "closeups": [
+    {
+      "id": "breaker_panel",
+      "roomId": "room2_genbay",
+      "code": "UNIT 01 // GENERATOR BAY",
+      "title": "Main Breaker Panel",
+      "subtitle": "Series & Parallel Circuit Routing",
+      "bottomHint": "Inspect switch bays & copper busbar — live switch rig activates in Milestone 3.",
+      "scene": {
+        "rgb": "./assets/cases/physics-blackout/closeup_breaker_panel_rgb.webp",
+        "depth": "./assets/cases/physics-blackout/closeup_breaker_panel_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.5,
+        "maxStereoSeparation": 0.011
+      }
+    },
+    {
+      "id": "fuse_console",
+      "roomId": "room3_workshop",
+      "code": "UNIT 02 // FUSE WORKSHOP",
+      "title": "High-Load Fuse Console",
+      "subtitle": "2-Slot Resistance & Ohm's Law",
+      "bottomHint": "Inspect analog ammeter & 2-slot brass clips — cartridge rig activates in Milestone 3.",
+      "scene": {
+        "rgb": "./assets/cases/physics-blackout/closeup_fuse_console_rgb.webp",
+        "depth": "./assets/cases/physics-blackout/closeup_fuse_console_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.5,
+        "maxStereoSeparation": 0.011
+      }
+    },
+    {
+      "id": "counterweight_lock",
+      "roomId": "room1_airlock",
+      "code": "UNIT 03 // PRIMARY AIRLOCK",
+      "title": "Blast Door Counterweight Lock",
+      "subtitle": "Torque & Lever Equilibrium",
+      "bottomHint": "Inspect central fulcrum & release bolt — weighted beam rig activates in Milestone 3.",
+      "scene": {
+        "rgb": "./assets/cases/physics-blackout/closeup_counterweight_rgb.webp",
+        "depth": "./assets/cases/physics-blackout/closeup_counterweight_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.5,
+        "maxStereoSeparation": 0.011
+      }
+    }
+  ],
+  "clues": [
+    {
+      "id": "clue_1a_series_parallel",
+      "code": "NOTE 1A",
+      "title": "Circuit Paths Reference",
+      "foundInRoomId": "room1_airlock",
+      "foundInLabel": "Primary Airlock · Locker",
+      "paperStyle": "paper_torn",
+      "paperImage": "./assets/cases/physics-blackout/clue_paper_torn_01.webp",
+      "diagram": "series_parallel",
+      "junior": {
+        "heading": "SERIES vs. PARALLEL",
+        "summary": "How current behaves when a branch is broken:",
+        "bullets": [
+          "SERIES (one loop): one broken wire stops ALL bulbs.",
+          "PARALLEL (separate loops): healthy branches stay ON even if one line is cut."
+        ],
+        "callout": "Route power around the broken wire using parallel paths."
+      },
+      "senior": {
+        "heading": "BUS TOPOLOGY BRIEF",
+        "summary": "Emergency generator distribution rules:",
+        "bullets": [
+          "SERIES chain fails completely on any open fault.",
+          "PARALLEL bus feeds each relay independently—isolate any shorted branch before pulling Master Test."
+        ],
+        "callout": "Cross-check active relays with the Archive Maintenance Log."
+      }
+    },
+    {
+      "id": "clue_1b_breaker_log",
+      "code": "NOTE 1B",
+      "title": "Breaker Maintenance Log",
+      "foundInRoomId": "room4_office",
+      "foundInLabel": "Archive Office · Filing Cabinet",
+      "paperStyle": "logcard",
+      "paperImage": "./assets/cases/physics-blackout/clue_logcard_03.webp",
+      "diagram": "breaker_log",
+      "junior": {
+        "heading": "B4 BREAKER INSPECTION",
+        "summary": "4-Switch Main Bus Status (Live Seed):",
+        "bullets": [
+          "LINE 1 & LINE 2 → Cooling Relays (REQUIRED ONLINE).",
+          "LINE 3 → Severed conduit (SHORT FAULT — KEEP OPEN)."
+        ],
+        "callout": "Close only the safe parallel relay switches."
+      },
+      "senior": {
+        "heading": "B4 RELAY LOG (6-BAY)",
+        "summary": "Cross-reference before energizing Main Bus:",
+        "bullets": [
+          "BAYS [S1, S2, S4] → Essential Cooling + Workshop Feed.",
+          "BAY [S3] → Ground Short (TRIPS MASTER).",
+          "BAY [S5] → Overload Trap Relay (KEEP OFF)."
+        ],
+        "callout": "Exact relay indices randomize per session seed in Milestone 3."
+      }
+    },
+    {
+      "id": "clue_2a_ohm_rules",
+      "code": "NOTE 2A",
+      "title": "Fuse Resistance Sheet",
+      "foundInRoomId": "room3_workshop",
+      "foundInLabel": "Fuse Workshop · Open Drawer",
+      "paperStyle": "paper_torn",
+      "paperImage": "./assets/cases/physics-blackout/clue_paper_torn_01.webp",
+      "diagram": "ohm_rules",
+      "junior": {
+        "heading": "RESISTANCE & OHM'S LAW",
+        "summary": "2-Slot Fuse Console equations:",
+        "bullets": [
+          "SAME PATH (Series): R_total = R1 + R2",
+          "SPLIT PATH (Parallel, equal pair): R_total = R ÷ 2",
+          "CURRENT: I = Voltage (V) ÷ R_total (Ω)"
+        ],
+        "callout": "Higher total resistance produces LOWER current."
+      },
+      "senior": {
+        "heading": "2-SLOT OHM'S LAW CARD",
+        "summary": "Console supplies fixed source voltage V across 2 brass slots:",
+        "bullets": [
+          "SERIES MODE: R_total = R1 + R2",
+          "CURRENT: I = V ÷ R_total",
+          "For unequal parallel cartridges, retrieve the Parallel Addendum in Archive Office."
+        ],
+        "callout": "Zero wire drop — ideal 2-slot circuit."
+      }
+    },
+    {
+      "id": "clue_2b_safe_current",
+      "code": "NOTE 2B",
+      "title": "Turbine Safe Current Tag",
+      "foundInRoomId": "room2_genbay",
+      "foundInLabel": "Generator Bay · Turbine Clipboard",
+      "paperStyle": "logcard",
+      "paperImage": "./assets/cases/physics-blackout/clue_logcard_03.webp",
+      "diagram": "safe_current",
+      "junior": {
+        "heading": "SAFE LATCH CURRENT",
+        "summary": "Magnetic Airlock Release Specification:",
+        "bullets": [
+          "SAFE TARGET CURRENT: [SEED: 4.0 A]",
+          "Below target → magnet too weak to unlock.",
+          "Above target → ceramic fuse blows instantly."
+        ],
+        "callout": "Match the ammeter arrow mark exactly."
+      },
+      "senior": {
+        "heading": "HIGH-LOAD LATCH SPEC",
+        "summary": "Exact calibration window for Workshop Console:",
+        "bullets": [
+          "SAFE TARGET CURRENT: [SEED: 6.0 A]",
+          "Select Series or Parallel mode + 2 cartridges to hit exact target.",
+          "Over-current triggers thermal breaker trip."
+        ],
+        "callout": "Target value updates dynamically per run seed."
+      }
+    },
+    {
+      "id": "clue_2c_senior_parallel",
+      "code": "NOTE 2C",
+      "title": "Unequal Parallel Formula",
+      "foundInRoomId": "room4_office",
+      "foundInLabel": "Archive Office · Desk Folder",
+      "paperStyle": "paper_torn",
+      "paperImage": "./assets/cases/physics-blackout/clue_paper_torn_01.webp",
+      "diagram": "senior_parallel",
+      "difficultyOnly": "senior",
+      "junior": {
+        "heading": "PARALLEL FORMULA",
+        "summary": "Reference note.",
+        "bullets": ["R_total = R ÷ 2 for equal parallel resistors."],
+        "callout": "Standard parallel rule."
+      },
+      "senior": {
+        "heading": "UNEQUAL PARALLEL (2 SLOTS)",
+        "summary": "When R1 ≠ R2 in split parallel clips:",
+        "bullets": [
+          "R_total = (R1 × R2) ÷ (R1 + R2)",
+          "Example: 6 Ω & 3 Ω → (6 × 3) ÷ (6 + 3) = 18 ÷ 9 = 2 Ω",
+          "Parallel R_total is always SMALLER than the smallest resistor."
+        ],
+        "callout": "Combine with I = V ÷ R_total on the 2-slot console."
+      }
+    },
+    {
+      "id": "clue_3a_torque_rule",
+      "code": "NOTE 3A",
+      "title": "Counterweight Balance Note",
+      "foundInRoomId": "room3_workshop",
+      "foundInLabel": "Fuse Workshop · Toolbox",
+      "paperStyle": "paper_torn",
+      "paperImage": "./assets/cases/physics-blackout/clue_paper_torn_01.webp",
+      "diagram": "torque_rule",
+      "junior": {
+        "heading": "LEVER BALANCE RULE",
+        "summary": "How to level the Airlock Counterweight beam:",
+        "bullets": [
+          "Torque = Mass (kg) × Notch Distance (1 to 6).",
+          "LEFT Torque MUST equal RIGHT Torque.",
+          "Example: 12 kg at notch 3 (= 36) balances 9 kg at notch 4 (= 36)."
+        ],
+        "callout": "Level beam aligns the blast door bolt to 0."
+      },
+      "senior": {
+        "heading": "MULTI-MASS TORQUE RULE",
+        "summary": "Equilibrium condition for dual-mass Airlock arm:",
+        "bullets": [
+          "Sum each side: Σ(Mass × Distance)_left = Σ(Mass × Distance)_right.",
+          "Left arm holds TWO riveted weights.",
+          "Decode MK-I / MK-II / MK-III mass stamps on the Archive Blueprint."
+        ],
+        "callout": "Pure static equilibrium (zero friction offset)."
+      }
+    },
+    {
+      "id": "clue_3b_weight_blueprint",
+      "code": "NOTE 3B",
+      "title": "Airlock Lock Blueprint",
+      "foundInRoomId": "room4_office",
+      "foundInLabel": "Archive Office · Engineer Desk",
+      "paperStyle": "blueprint",
+      "paperImage": "./assets/cases/physics-blackout/clue_blueprint_02.webp",
+      "diagram": "weight_blueprint",
+      "junior": {
+        "heading": "AIRLOCK BEAM SCHEMATIC",
+        "summary": "Primary Exit Mechanical Interlock — B4-01:",
+        "bullets": [
+          "Notches 1–6 measure equal distance units from center pivot.",
+          "You may hang 1 or 2 steel weights on the right arm so total torques match.",
+          "Pull RELEASE BOLT once the alignment needle centers on 0."
+        ],
+        "callout": "Energize Breaker + Fuse Console first to release the weight tray."
+      },
+      "senior": {
+        "heading": "STAMPED MASS TABLE (B4-01)",
+        "summary": "Industrial Code-to-Mass Conversion (Live Seed):",
+        "bullets": [
+          "STAMP [MK-I]  = [SEED: 4 kg]",
+          "STAMP [MK-II] = [SEED: 6 kg]",
+          "STAMP [MK-III]= [SEED: 9 kg]"
+        ],
+        "callout": "Check both left-arm stamps, compute Σ(m × d), then balance right arm."
+      }
     }
   ]
 }

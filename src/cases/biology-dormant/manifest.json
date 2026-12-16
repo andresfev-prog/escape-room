@@ -31,5 +31,7 @@
     "flashlightReactionSec": 3.5,
     "jumpscareFrames": []
   },
-  "rooms": []
+  "rooms": [],
+  "closeups": [],
+  "clues": []
 }

@@ -1,11 +1,12 @@
 export type Difficulty = 'junior' | 'senior';
 export type IntensityMode = 'horror' | 'soft';
 export type CaseStatus = 'playable' | 'planned';
+export type FitMode = 'cover' | 'contain';
 
 export interface SceneAssetPair {
-  /** Path to optimized RGB image (.webp), or procedural placeholder key prefixed with "procedural:" */
+  /** Relative path to optimized RGB image (.webp), or procedural key prefixed with "procedural:" */
   rgb: string;
-  /** Path to 8-bit grayscale depth map (_depth.webp), or matching procedural key */
+  /** Relative path to 8-bit grayscale depth map (_depth.webp), or matching procedural key */
   depth: string;
   /** Aspect ratio of source image: '21:9' for panoramic rooms, '16:9' for close-ups/lobby */
   aspect: '21:9' | '16:9';
@@ -30,15 +31,26 @@ export interface NormalizedRect {
   h: number;
 }
 
+export interface NormalizedPoint {
+  x: number;
+  y: number;
+}
+
 export interface RoomHotspot {
   id: string;
   kind: 'door' | 'puzzle' | 'clue' | 'inspect';
+  /** Accessible / subtle contextual label */
+  label: string;
   /** Internal target id (roomId, puzzleId, or clueId) */
   targetId: string;
   /** Position in full panoramic UV coordinates [0..1] */
   rect: NormalizedRect;
+  /** Exact visual anchor for the subtle metallic silver glint */
+  glintPoint: NormalizedPoint;
   /** Optional arrow direction hint for idle-only directional indicator */
   directionHint?: 'left' | 'right' | 'center';
+  /** When transitioning through a door, set initial pan of destination room */
+  arrivalPan?: number;
   /** Visible only in specific difficulty if set */
   difficultyOnly?: Difficulty;
 }
@@ -47,6 +59,7 @@ export interface RoomDefinition {
   id: string;
   code: string;
   title: string;
+  ambientHint: string;
   scene: SceneAssetPair;
   /** Initial horizontal pan [0..1], where 0.5 is center */
   initialPan: number;
@@ -57,7 +70,51 @@ export interface RoomDefinition {
   };
   /** Whether the entity can stalk behind a window/door here */
   supportsStalking: boolean;
+  /** Optional normalized window bounds where the entity silhouette appears in Hito 4 */
+  stalkWindowRect?: NormalizedRect;
   hotspots: RoomHotspot[];
+}
+
+export interface MachineCloseupDefinition {
+  id: string;
+  roomId: string;
+  code: string;
+  title: string;
+  subtitle: string;
+  bottomHint: string;
+  scene: SceneAssetPair;
+}
+
+export type CluePaperStyle = 'paper_torn' | 'blueprint' | 'logcard';
+
+export type ClueDiagramKind =
+  | 'series_parallel'
+  | 'breaker_log'
+  | 'ohm_rules'
+  | 'safe_current'
+  | 'senior_parallel'
+  | 'torque_rule'
+  | 'weight_blueprint';
+
+export interface ClueVariantCopy {
+  heading: string;
+  summary: string;
+  bullets: string[];
+  callout: string;
+}
+
+export interface ClueDefinition {
+  id: string;
+  code: string;
+  title: string;
+  foundInRoomId: string;
+  foundInLabel: string;
+  paperStyle: CluePaperStyle;
+  paperImage: string;
+  diagram: ClueDiagramKind;
+  difficultyOnly?: Difficulty;
+  junior: ClueVariantCopy;
+  senior: ClueVariantCopy;
 }
 
 export interface PuzzleCalibration {
@@ -80,6 +137,10 @@ export interface ThreatBalanceConfig {
   flashlightReactionSec: number;
   /** High-res jumpscare frame keys/paths (2-3 frames, no .webm video) */
   jumpscareFrames: SceneAssetPair[];
+  /** Transparent silhouette overlay for window stalking (Phase 1) */
+  stalkSilhouetteImage?: string;
+  /** Transparent motion-blur pass overlay during flashlight-off event (Phase 2) */
+  passShadowImage?: string;
 }
 
 export interface CaseManifest {
@@ -96,4 +157,6 @@ export interface CaseManifest {
   calibration: PuzzleCalibration;
   threat: ThreatBalanceConfig;
   rooms: RoomDefinition[];
+  closeups: MachineCloseupDefinition[];
+  clues: ClueDefinition[];
 }

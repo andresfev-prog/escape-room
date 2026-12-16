@@ -12,7 +12,9 @@ export type SoundId =
   | 'footsteps_stalk'
   | 'breathing_binaural'
   | 'jumpscare_stinger'
-  | 'door_transition';
+  | 'door_transition'
+  | 'paper_pickup'
+  | 'step_walk';
 
 class OfflineAudioEngine {
   private ctx: AudioContext | null = null;
@@ -312,17 +314,73 @@ class OfflineAudioEngine {
       }
 
       case 'door_transition': {
+        // Heavy metal latch clunk + muted room air shift
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
         osc.type = 'triangle';
-        osc.frequency.setValueAtTime(135, now);
-        osc.frequency.exponentialRampToValueAtTime(42, now + 0.26);
-        g.gain.setValueAtTime(0.28, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.24);
+        g.gain.setValueAtTime(0.30, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
         osc.connect(g);
         g.connect(panner);
         osc.start(now);
-        osc.stop(now + 0.3);
+        osc.stop(now + 0.29);
+
+        // Two subtle footsteps crossing threshold
+        [0.14, 0.30].forEach((offset, idx) => {
+          const st = ctx.createOscillator();
+          const sg = ctx.createGain();
+          st.type = 'sine';
+          st.frequency.setValueAtTime(idx === 0 ? 78 : 70, now + offset);
+          st.frequency.exponentialRampToValueAtTime(36, now + offset + 0.09);
+          sg.gain.setValueAtTime(0.18, now + offset);
+          sg.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.11);
+          st.connect(sg);
+          sg.connect(panner);
+          st.start(now + offset);
+          st.stop(now + offset + 0.12);
+        });
+        break;
+      }
+
+      case 'paper_pickup': {
+        // Crisp filtered noise burst evoking dry industrial paper rustle
+        const len = Math.floor(ctx.sampleRate * 0.22);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const env = Math.sin(t * Math.PI) * (0.65 + 0.35 * Math.sin(t * 28));
+          d[i] = (Math.random() * 2 - 1) * env;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 2100;
+        bp.Q.value = 1.1;
+        const g = ctx.createGain();
+        g.gain.value = 0.28;
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(panner);
+        src.start(now);
+        break;
+      }
+
+      case 'step_walk': {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(76, now);
+        osc.frequency.exponentialRampToValueAtTime(34, now + 0.1);
+        g.gain.setValueAtTime(0.20, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(g);
+        g.connect(panner);
+        osc.start(now);
+        osc.stop(now + 0.13);
         break;
       }
     }

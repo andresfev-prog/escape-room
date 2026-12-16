@@ -3,6 +3,7 @@ import type { SceneAssetPair } from '../cases/types';
 import { useGameStore } from '../engine/state/gameStore';
 import { WebGL2AnaglyphCanvas } from '../engine/renderer/WebGL2AnaglyphCanvas';
 import { audioEngine } from '../engine/audio/OfflineAudioEngine';
+import { useFullscreen } from './useFullscreen';
 
 const CALIBRATION_GEAR_SCENE: SceneAssetPair = {
   rgb: 'procedural:calibration_gear',
@@ -31,6 +32,7 @@ export function MonitorLobby() {
     startRun,
   } = useGameStore();
 
+  const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
   const activeCase = getCaseById(selectedCaseId);
   const penaltySec = activeCase.threat.checkpointPenaltySec[difficulty];
 
@@ -56,11 +58,12 @@ export function MonitorLobby() {
       <div className="lobby-backdrop" aria-hidden="true">
         <WebGL2AnaglyphCanvas
           scene={activeCase.lobbyScene}
+          fitMode="cover"
           anaglyphEnabled={anaglyphEnabled}
           stereoScale={stereoScale}
           flashlightOn={true}
-          ambientLevel={0.26}
-          lightRadius={0.62}
+          ambientLevel={0.34}
+          lightRadius={0.68}
           dustAmount={0.75}
           pannable={false}
           interactiveLight={true}
@@ -91,6 +94,16 @@ export function MonitorLobby() {
             >
               HEADPHONE TEST
             </button>
+            {canFullscreen && (
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={toggleFullscreen}
+                aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              >
+                {isFullscreen ? 'EXIT FULL' : 'FULLSCREEN'}
+              </button>
+            )}
           </div>
         </header>
 

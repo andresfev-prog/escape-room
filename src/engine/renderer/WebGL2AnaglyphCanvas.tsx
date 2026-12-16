@@ -1,10 +1,22 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { SceneAssetPair, NormalizedRect } from '../../cases/types';
+import type { FitMode, NormalizedRect, SceneAssetPair } from '../../cases/types';
 import { VERTEX_SHADER_SOURCE, FRAGMENT_SHADER_SOURCE } from './shaders';
 import { loadSceneTexturePair } from './proceduralScenes';
+import { clientToSceneUv, computeSceneLayerBox, type SceneLayerBox } from './projection';
+
+export interface CameraSnapshot {
+  pan: number;
+  canPanHorizontally: boolean;
+  /** Flashlight beam position in normalized scene UV [0..1] (top-down) */
+  lightSceneU: number;
+  lightSceneV: number;
+  box: SceneLayerBox;
+}
 
 export interface WebGL2AnaglyphProps {
   scene: SceneAssetPair;
+  fitMode?: FitMode;
   anaglyphEnabled: boolean;
   stereoScale: number;
   flashlightOn: boolean;
@@ -13,10 +25,17 @@ export interface WebGL2AnaglyphProps {
   dustAmount?: number;
   pannable?: boolean;
   initialPan?: number;
+  /** Optional external pan nudge (e.g. clicking an idle-only directional chevron) */
+  panRequest?: { target: number; seq: number } | null;
   interactiveLight?: boolean;
   debugCoords?: boolean;
   className?: string;
-  onPanChange?: (pan: number) => void;
+  children?: ComponentChildren;
+  /** Shared ref updated immediately when a drag >= 12px occurs so hotspot clicks stay clean */
+  wasDragRef?: { current: boolean };
+  onPanChange?: (pan: number, canPanHorizontally: boolean) => void;
+  onLightSceneMove?: (u: number, v: number) => void;
+  onCameraSnapshot?: (snap: CameraSnapshot) => void;
   onInteraction?: () => void;
 }
 
@@ -24,6 +43,8 @@ interface DebugSelection {
   rect: NormalizedRect;
   point: { x: number; y: number };
 }
+
+const DRAG_THRESHOLD_PX = 12;
 
 function compileShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
   const shader = gl.createShader(type);
@@ -74,38 +95,9 @@ function uploadTexture(
   return tex;
 }
 
-/** Exact mirror of GLSL screenToSceneUv for pixel-accurate hotspot & ?debug=coords mapping */
-export function screenToSceneUvJs(
-  screenX01: number,
-  screenY01: number,
-  viewW: number,
-  viewH: number,
-  texW: number,
-  texH: number,
-  pan: number
-): { u: number; v: number } {
-  const viewAspect = viewW / Math.max(viewH, 1);
-  const texAspect = texW / Math.max(texH, 1);
-  let u = screenX01;
-  let v = screenY01;
-
-  if (texAspect > viewAspect) {
-    const visibleWidth = viewAspect / texAspect;
-    const maxPanOffset = Math.max(0, 1 - visibleWidth);
-    u = u * visibleWidth + Math.max(0, Math.min(1, pan)) * maxPanOffset;
-  } else {
-    const visibleHeight = texAspect / viewAspect;
-    const offsetY = (1 - visibleHeight) * 0.5;
-    v = v * visibleHeight + offsetY;
-  }
-  return {
-    u: Math.max(0, Math.min(1, u)),
-    v: Math.max(0, Math.min(1, v)),
-  };
-}
-
 export function WebGL2AnaglyphCanvas({
   scene,
+  fitMode = 'cover',
   anaglyphEnabled,
   stereoScale,
   flashlightOn,
@@ -114,19 +106,29 @@ export function WebGL2AnaglyphCanvas({
   dustAmount = 0.85,
   pannable = false,
   initialPan = 0.5,
+  panRequest = null,
   interactiveLight = true,
   debugCoords = false,
   className = '',
+  children,
+  wasDragRef,
   onPanChange,
+  onLightSceneMove,
+  onCameraSnapshot,
   onInteraction,
 }: WebGL2AnaglyphProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const overlayLayerRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [debugSel, setDebugSel] = useState<DebugSelection | null>(null);
   const [copiedToast, setCopiedToast] = useState(false);
 
-  // Live mutable ref read inside the 60fps RAF loop (zero React re-renders per frame)
+  const callbacksRef = useRef({ onPanChange, onLightSceneMove, onCameraSnapshot, onInteraction });
+  callbacksRef.current = { onPanChange, onLightSceneMove, onCameraSnapshot, onInteraction };
+
   const liveRef = useRef({
+    fitMode,
     anaglyphEnabled,
     stereoScale,
     flashlightOn,
@@ -142,21 +144,31 @@ export function WebGL2AnaglyphCanvas({
     targetPan: initialPan,
     panVelocity: 0,
     lightUvX: 0.5,
-    lightUvY: 0.5,
+    lightUvY: 0.48,
     targetLightX: 0.5,
-    targetLightY: 0.5,
+    targetLightY: 0.48,
+    touchPointerActive: false,
+    lastPointerWasTouch: false,
     lightSmoothOn: flashlightOn ? 1 : 0,
     parallaxX: 0,
     parallaxY: 0,
-    texW: 1920,
+    texW: scene.aspect === '21:9' ? 2560 : 1920,
     texH: 1080,
-    dragging: false,
+    cssW: 1280,
+    cssH: 720,
+    pointerId: null as number | null,
+    downClientX: 0,
+    downClientY: 0,
     lastClientX: 0,
+    dragging: false,
+    dragExceeded: false,
     debugDragStart: null as { u: number; v: number } | null,
+    lastBoxSig: '',
   });
 
   useEffect(() => {
     const st = liveRef.current;
+    st.fitMode = fitMode;
     st.anaglyphEnabled = anaglyphEnabled;
     st.stereoScale = stereoScale;
     st.flashlightOn = flashlightOn;
@@ -169,6 +181,7 @@ export function WebGL2AnaglyphCanvas({
     st.interactiveLight = interactiveLight;
     st.debugCoords = debugCoords;
   }, [
+    fitMode,
     anaglyphEnabled,
     stereoScale,
     flashlightOn,
@@ -188,7 +201,30 @@ export function WebGL2AnaglyphCanvas({
     liveRef.current.panVelocity = 0;
   }, [scene.rgb, initialPan]);
 
-  // Core WebGL2 initialization & render loop
+  useEffect(() => {
+    if (!panRequest) return;
+    liveRef.current.targetPan = Math.max(0, Math.min(1, panRequest.target));
+    liveRef.current.panVelocity = 0;
+  }, [panRequest]);
+
+  // Keyboard arrow panning support for desktop accessibility
+  useEffect(() => {
+    if (!pannable) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowLeft') {
+        callbacksRef.current.onInteraction?.();
+        liveRef.current.targetPan = Math.max(0, liveRef.current.targetPan - 0.18);
+        liveRef.current.panVelocity = 0;
+      } else if (e.key === 'ArrowRight') {
+        callbacksRef.current.onInteraction?.();
+        liveRef.current.targetPan = Math.min(1, liveRef.current.targetPan + 0.18);
+        liveRef.current.panVelocity = 0;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pannable]);
+
   const texturesRef = useRef<{
     gl: WebGL2RenderingContext | null;
     colorTex: WebGLTexture | null;
@@ -232,6 +268,7 @@ export function WebGL2AnaglyphCanvas({
       uResolution: gl.getUniformLocation(program, 'uResolution'),
       uTexResolution: gl.getUniformLocation(program, 'uTexResolution'),
       uPan: gl.getUniformLocation(program, 'uPan'),
+      uFitMode: gl.getUniformLocation(program, 'uFitMode'),
       uParallax: gl.getUniformLocation(program, 'uParallax'),
       uTime: gl.getUniformLocation(program, 'uTime'),
       uAnaglyph: gl.getUniformLocation(program, 'uAnaglyph'),
@@ -253,6 +290,9 @@ export function WebGL2AnaglyphCanvas({
 
     const syncCanvasSize = () => {
       const rect = canvas.getBoundingClientRect();
+      liveRef.current.cssW = Math.max(1, rect.width);
+      liveRef.current.cssH = Math.max(1, rect.height);
+      // Strict DPR <= 2 cap for 60 FPS on high-density mobile screens (DPR 3x)
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const nextW = Math.max(2, Math.floor(rect.width * dpr));
       const nextH = Math.max(2, Math.floor(rect.height * dpr));
@@ -270,7 +310,9 @@ export function WebGL2AnaglyphCanvas({
     let rafId = 0;
     let lastTs = performance.now();
     const startTs = lastTs;
-    let lastNotifiedPan = liveRef.current.pan;
+    let lastNotifiedPan = -1;
+    let lastNotifiedCanPan = false;
+    let lastLightEmitTs = 0;
 
     const frame = (now: number) => {
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
@@ -278,22 +320,22 @@ export function WebGL2AnaglyphCanvas({
       const elapsed = (now - startTs) / 1000;
       const st = liveRef.current;
 
-      // Apply inertial pan smoothing
+      // Inertial panoramic gliding
       if (!st.dragging && Math.abs(st.panVelocity) > 0.0001) {
         st.targetPan = Math.max(0, Math.min(1, st.targetPan + st.panVelocity * dt));
-        st.panVelocity *= Math.pow(0.04, dt);
+        st.panVelocity *= Math.pow(0.035, dt);
       }
       st.pan += (st.targetPan - st.pan) * Math.min(1, dt * 11);
-      if (Math.abs(st.pan - lastNotifiedPan) > 0.004) {
-        lastNotifiedPan = st.pan;
-        onPanChange?.(st.pan);
+
+      // Mobile/tablet dual flashlight: when finger lifts, softly return beam toward center
+      if (st.lastPointerWasTouch && !st.touchPointerActive) {
+        st.targetLightX += (0.5 - st.targetLightX) * Math.min(1, dt * 2.4);
+        st.targetLightY += (0.48 - st.targetLightY) * Math.min(1, dt * 2.4);
       }
 
-      // Smooth flashlight tracking
       st.lightUvX += (st.targetLightX - st.lightUvX) * Math.min(1, dt * 14);
       st.lightUvY += (st.targetLightY - st.lightUvY) * Math.min(1, dt * 14);
 
-      // Gentle 2.5D head parallax derived from pointer/light position
       const aimPx = (st.lightUvX - 0.5) * 2.0;
       const aimPy = (st.lightUvY - 0.5) * 2.0;
       st.parallaxX += (aimPx - st.parallaxX) * Math.min(1, dt * 4.5);
@@ -302,11 +344,57 @@ export function WebGL2AnaglyphCanvas({
       const targetLightVal = st.flashlightOn ? 1.0 : 0.0;
       st.lightSmoothOn += (targetLightVal - st.lightSmoothOn) * Math.min(1, dt * 16);
 
-      // Very subtle organic tungsten flicker
       const flicker =
         0.975 +
         0.015 * Math.sin(elapsed * 7.3) +
         0.01 * Math.sin(elapsed * 19.1);
+
+      // Sync projected DOM overlay container 1:1 with the exact WebGL scene rectangle
+      const box = computeSceneLayerBox(
+        st.cssW,
+        st.cssH,
+        st.texW,
+        st.texH,
+        st.pan,
+        st.fitMode
+      );
+
+      const overlayEl = overlayLayerRef.current;
+      if (overlayEl) {
+        const sig = `${box.left.toFixed(1)}|${box.top.toFixed(1)}|${box.width.toFixed(1)}|${box.height.toFixed(1)}`;
+        if (sig !== st.lastBoxSig) {
+          st.lastBoxSig = sig;
+          overlayEl.style.transform = `translate3d(${box.left.toFixed(2)}px, ${box.top.toFixed(2)}px, 0)`;
+          overlayEl.style.width = `${box.width.toFixed(2)}px`;
+          overlayEl.style.height = `${box.height.toFixed(2)}px`;
+        }
+      }
+
+      if (
+        Math.abs(st.pan - lastNotifiedPan) > 0.004 ||
+        box.canPanHorizontally !== lastNotifiedCanPan
+      ) {
+        lastNotifiedPan = st.pan;
+        lastNotifiedCanPan = box.canPanHorizontally;
+        callbacksRef.current.onPanChange?.(st.pan, box.canPanHorizontally);
+      }
+
+      if (now - lastLightEmitTs > 50) {
+        lastLightEmitTs = now;
+        const lightScene = clientToSceneUv(
+          st.lightUvX * st.cssW,
+          st.lightUvY * st.cssH,
+          box
+        );
+        callbacksRef.current.onLightSceneMove?.(lightScene.u, lightScene.v);
+        callbacksRef.current.onCameraSnapshot?.({
+          pan: st.pan,
+          canPanHorizontally: box.canPanHorizontally,
+          lightSceneU: lightScene.u,
+          lightSceneV: lightScene.v,
+          box,
+        });
+      }
 
       if (texturesRef.current.colorTex && texturesRef.current.depthTex) {
         gl.useProgram(program);
@@ -319,6 +407,7 @@ export function WebGL2AnaglyphCanvas({
         gl.uniform2f(uniforms.uResolution, canvas.width, canvas.height);
         gl.uniform2f(uniforms.uTexResolution, st.texW, st.texH);
         gl.uniform1f(uniforms.uPan, st.pan);
+        gl.uniform1f(uniforms.uFitMode, st.fitMode === 'contain' ? 1.0 : 0.0);
         gl.uniform2f(uniforms.uParallax, st.parallaxX, st.parallaxY);
         gl.uniform1f(uniforms.uTime, elapsed);
         gl.uniform1f(uniforms.uAnaglyph, st.anaglyphEnabled ? 1.0 : 0.0);
@@ -352,9 +441,8 @@ export function WebGL2AnaglyphCanvas({
       gl.deleteProgram(program);
       texturesRef.current = { gl: null, colorTex: null, depthTex: null };
     };
-  }, [onPanChange]);
+  }, []);
 
-  // Upload scene textures whenever scene.rgb / scene.depth changes
   useEffect(() => {
     let cancelled = false;
     loadSceneTexturePair(scene.rgb, scene.depth)
@@ -376,6 +464,7 @@ export function WebGL2AnaglyphCanvas({
         );
         liveRef.current.texW = pair.width;
         liveRef.current.texH = pair.height;
+        liveRef.current.lastBoxSig = '';
       })
       .catch((err) => {
         if (!cancelled) {
@@ -387,80 +476,87 @@ export function WebGL2AnaglyphCanvas({
     };
   }, [scene.rgb, scene.depth]);
 
-  const updatePointer = (clientX: number, clientY: number) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    const x01 = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
-    const y01 = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+  const computePointerUv = (clientX: number, clientY: number) => {
+    const stage = stageRef.current;
+    if (!stage) return null;
+    const rect = stage.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    const localY = clientY - rect.top;
+    const x01 = Math.max(0, Math.min(1, localX / Math.max(1, rect.width)));
+    const y01 = Math.max(0, Math.min(1, localY / Math.max(1, rect.height)));
     if (liveRef.current.interactiveLight) {
       liveRef.current.targetLightX = x01;
       liveRef.current.targetLightY = y01;
     }
-    return { x01, y01, rect };
+    const st = liveRef.current;
+    const box = computeSceneLayerBox(
+      rect.width,
+      rect.height,
+      st.texW,
+      st.texH,
+      st.pan,
+      st.fitMode
+    );
+    const uv = clientToSceneUv(localX, localY, box);
+    return { x01, y01, rect, uv };
   };
 
   const handlePointerDown = (e: PointerEvent) => {
-    onInteraction?.();
-    const info = updatePointer(e.clientX, e.clientY);
+    // Ignore clicks on debug panel buttons
+    if ((e.target as HTMLElement | null)?.closest('.debug-coords-panel')) return;
+
+    callbacksRef.current.onInteraction?.();
+    const info = computePointerUv(e.clientX, e.clientY);
     if (!info) return;
 
     const st = liveRef.current;
-    // Shift+drag (or normal drag when debugCoords is active) captures normalized UV box
+    const isTouch = e.pointerType === 'touch' || e.pointerType === 'pen';
+    st.lastPointerWasTouch = isTouch;
+    if (isTouch) st.touchPointerActive = true;
+
     if (st.debugCoords && e.shiftKey) {
-      const uv = screenToSceneUvJs(
-        info.x01,
-        info.y01,
-        info.rect.width,
-        info.rect.height,
-        st.texW,
-        st.texH,
-        st.pan
-      );
-      st.debugDragStart = uv;
+      st.debugDragStart = { u: info.uv.u, v: info.uv.v };
       setDebugSel({
-        point: { x: Number(uv.u.toFixed(4)), y: Number(uv.v.toFixed(4)) },
+        point: { x: Number(info.uv.u.toFixed(4)), y: Number(info.uv.v.toFixed(4)) },
         rect: {
-          x: Number(uv.u.toFixed(4)),
-          y: Number(uv.v.toFixed(4)),
+          x: Number(info.uv.u.toFixed(4)),
+          y: Number(info.uv.v.toFixed(4)),
           w: 0,
           h: 0,
         },
       });
-      (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
+      stageRef.current?.setPointerCapture(e.pointerId);
       return;
     }
 
-    if (st.pannable) {
-      st.dragging = true;
-      st.lastClientX = e.clientX;
-      st.panVelocity = 0;
-      (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
-    }
+    st.pointerId = e.pointerId;
+    st.downClientX = e.clientX;
+    st.downClientY = e.clientY;
+    st.lastClientX = e.clientX;
+    st.dragging = false;
+    st.dragExceeded = false;
+    st.panVelocity = 0;
+    if (wasDragRef) wasDragRef.current = false;
   };
 
   const handlePointerMove = (e: PointerEvent) => {
-    const info = updatePointer(e.clientX, e.clientY);
+    const info = computePointerUv(e.clientX, e.clientY);
     if (!info) return;
     const st = liveRef.current;
 
+    if (e.pointerType === 'mouse') {
+      st.lastPointerWasTouch = false;
+      callbacksRef.current.onInteraction?.();
+    }
+
     if (st.debugCoords) {
-      const uv = screenToSceneUvJs(
-        info.x01,
-        info.y01,
-        info.rect.width,
-        info.rect.height,
-        st.texW,
-        st.texH,
-        st.pan
-      );
       if (st.debugDragStart) {
-        const minX = Math.min(st.debugDragStart.u, uv.u);
-        const minY = Math.min(st.debugDragStart.v, uv.v);
-        const maxX = Math.max(st.debugDragStart.u, uv.u);
-        const maxY = Math.max(st.debugDragStart.v, uv.v);
+        const minX = Math.min(st.debugDragStart.u, info.uv.u);
+        const minY = Math.min(st.debugDragStart.v, info.uv.v);
+        const maxX = Math.max(st.debugDragStart.u, info.uv.u);
+        const maxY = Math.max(st.debugDragStart.v, info.uv.v);
         setDebugSel({
-          point: { x: Number(uv.u.toFixed(4)), y: Number(uv.v.toFixed(4)) },
+          point: { x: Number(info.uv.u.toFixed(4)), y: Number(info.uv.v.toFixed(4)) },
           rect: {
             x: Number(minX.toFixed(4)),
             y: Number(minY.toFixed(4)),
@@ -471,25 +567,64 @@ export function WebGL2AnaglyphCanvas({
         return;
       } else {
         setDebugSel((prev) => ({
-          point: { x: Number(uv.u.toFixed(4)), y: Number(uv.v.toFixed(4)) },
+          point: { x: Number(info.uv.u.toFixed(4)), y: Number(info.uv.v.toFixed(4)) },
           rect: prev?.rect ?? { x: 0, y: 0, w: 0, h: 0 },
         }));
       }
     }
 
-    if (st.dragging && st.pannable) {
-      onInteraction?.();
+    if (st.pointerId !== e.pointerId || !st.pannable) return;
+
+    const totalDist = Math.hypot(e.clientX - st.downClientX, e.clientY - st.downClientY);
+    if (!st.dragExceeded && totalDist >= DRAG_THRESHOLD_PX) {
+      st.dragExceeded = true;
+      st.dragging = true;
+      if (wasDragRef) wasDragRef.current = true;
+      try {
+        stageRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore if pointer capture is unavailable
+      }
+    }
+
+    if (st.dragging) {
+      callbacksRef.current.onInteraction?.();
       const dx = e.clientX - st.lastClientX;
       st.lastClientX = e.clientX;
-      const panDelta = -dx / Math.max(360, info.rect.width * 0.72);
+      const panDelta = -dx / Math.max(320, info.rect.width * 0.68);
       st.targetPan = Math.max(0, Math.min(1, st.targetPan + panDelta));
-      st.panVelocity = panDelta * 26;
+      st.panVelocity = panDelta * 24;
     }
   };
 
-  const handlePointerUp = () => {
-    liveRef.current.dragging = false;
-    liveRef.current.debugDragStart = null;
+  const handlePointerUp = (e: PointerEvent) => {
+    const st = liveRef.current;
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      st.touchPointerActive = false;
+    }
+    if (st.pointerId === e.pointerId) {
+      const wasDrag = st.dragExceeded;
+      st.pointerId = null;
+      st.dragging = false;
+      st.dragExceeded = false;
+      if (wasDrag && wasDragRef) {
+        wasDragRef.current = true;
+        window.setTimeout(() => {
+          wasDragRef.current = false;
+        }, 120);
+      }
+    }
+    st.debugDragStart = null;
+  };
+
+  const handleWheel = (e: WheelEvent) => {
+    const st = liveRef.current;
+    if (!st.pannable) return;
+    const rawDelta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (Math.abs(rawDelta) < 2) return;
+    callbacksRef.current.onInteraction?.();
+    st.targetPan = Math.max(0, Math.min(1, st.targetPan + rawDelta * 0.00075));
+    st.panVelocity = 0;
   };
 
   const copyDebugRect = async () => {
@@ -500,20 +635,26 @@ export function WebGL2AnaglyphCanvas({
       setCopiedToast(true);
       setTimeout(() => setCopiedToast(false), 1500);
     } catch {
-      // Fallback ignored in headless contexts
+      // Ignore in non-clipboard contexts
     }
   };
 
   return (
-    <div className={`webgl-stage ${className}`}>
-      <canvas
-        ref={canvasRef}
-        className="webgl-canvas"
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-      />
+    <div
+      ref={stageRef}
+      className={`webgl-stage ${pannable ? 'is-pannable' : ''} ${className}`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onWheel={handleWheel}
+    >
+      <canvas ref={canvasRef} className="webgl-canvas" />
+
+      {/* 60 FPS GPU-synced projected scene overlay layer (hotspots / close-up SVG mount) */}
+      <div ref={overlayLayerRef} className="scene-projected-layer">
+        {children}
+      </div>
 
       {webglError && (
         <div className="webgl-error" role="alert">

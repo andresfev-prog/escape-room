@@ -1,6 +1,7 @@
 import { useGameStore } from '../engine/state/gameStore';
 import { audioEngine } from '../engine/audio/OfflineAudioEngine';
 import { StaffResetHold } from './StaffResetHold';
+import { useFullscreen } from './useFullscreen';
 
 function formatClock(totalSec: number): string {
   const m = Math.floor(totalSec / 60);
@@ -16,12 +17,15 @@ export function TopDiegeticBar() {
     audioMuted,
     difficulty,
     intensity,
+    collectedClueIds,
     toggleAnaglyph,
     toggleFlashlight,
     toggleAudioMuted,
+    openFieldNotes,
     staffReset,
   } = useGameStore();
 
+  const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
   const isLowTime = remainingSec <= 60;
 
   return (
@@ -47,6 +51,19 @@ export function TopDiegeticBar() {
       <div className="hud-cluster hud-right">
         <button
           type="button"
+          className={`hud-btn ${collectedClueIds.length > 0 ? 'is-lit' : ''}`}
+          aria-label={`Open Field Notes (${collectedClueIds.length} collected)`}
+          onClick={() => {
+            audioEngine.unlock();
+            audioEngine.play('paper_pickup');
+            openFieldNotes();
+          }}
+        >
+          NOTES ({collectedClueIds.length})
+        </button>
+
+        <button
+          type="button"
           className={`hud-btn ${flashlightOn ? 'is-lit' : ''}`}
           aria-pressed={flashlightOn}
           onClick={() => {
@@ -55,7 +72,7 @@ export function TopDiegeticBar() {
             toggleFlashlight();
           }}
         >
-          LIGHT: {flashlightOn ? 'ON' : 'OFF'}
+          LIGHT
         </button>
 
         <button
@@ -73,7 +90,7 @@ export function TopDiegeticBar() {
 
         <button
           type="button"
-          className="hud-btn"
+          className="hud-btn hud-btn-sfx"
           aria-pressed={!audioMuted}
           aria-label={audioMuted ? 'Unmute audio' : 'Mute audio'}
           onClick={() => {
@@ -84,6 +101,18 @@ export function TopDiegeticBar() {
         >
           {audioMuted ? 'MUTE' : 'SFX'}
         </button>
+
+        {canFullscreen && (
+          <button
+            type="button"
+            className="hud-btn hud-btn-icon"
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+            title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+            onClick={toggleFullscreen}
+          >
+            {isFullscreen ? '⤡' : '⤢'}
+          </button>
+        )}
       </div>
     </header>
   );
