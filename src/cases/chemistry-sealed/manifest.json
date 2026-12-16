@@ -1,0 +1,35 @@
+{
+  "id": "chemistry-sealed",
+  "phase": 3,
+  "discipline": "Chemistry",
+  "code": "EXP-03 // VENTILATION VAULT A7",
+  "title": "The Sealed Vent",
+  "subtitle": "pH Neutralization · Stoichiometric Ratios · Gas Pressure",
+  "status": "planned",
+  "durationSec": 600,
+  "startingRoomId": "chem_airlock",
+  "lobbyScene": {
+    "rgb": "procedural:lobby_keyart",
+    "depth": "procedural:lobby_keyart",
+    "aspect": "16:9",
+    "convergencePlane": 0.45,
+    "maxStereoSeparation": 0.015
+  },
+  "calibration": {
+    "breakerMaxSwitchesJunior": 4,
+    "breakerMaxSwitchesSenior": 6,
+    "fuseSlotCount": 2,
+    "includeCableResistance": false,
+    "counterweightLeftMassesJunior": 1,
+    "counterweightLeftMassesSenior": 2,
+    "includeFrictionOffset": false,
+    "includeObsoleteReport": false
+  },
+  "threat": {
+    "checkpointPenaltySec": { "junior": 20, "senior": 30 },
+    "attackCooldownSec": 90,
+    "flashlightReactionSec": 3.5,
+    "jumpscareFrames": []
+  },
+  "rooms": []
+}

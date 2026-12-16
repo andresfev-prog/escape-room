@@ -1,0 +1,158 @@
+{
+  "id": "physics-blackout",
+  "phase": 1,
+  "discipline": "Physics",
+  "code": "EXP-01 // SUB-LEVEL B4",
+  "title": "Blackout Protocol",
+  "subtitle": "Series & Parallel Circuits · Ohm's Law · Torque Equilibrium",
+  "status": "playable",
+  "durationSec": 600,
+  "startingRoomId": "room1_airlock",
+  "lobbyScene": {
+    "rgb": "procedural:lobby_keyart",
+    "depth": "procedural:lobby_keyart",
+    "aspect": "16:9",
+    "convergencePlane": 0.45,
+    "maxStereoSeparation": 0.015
+  },
+  "calibration": {
+    "breakerMaxSwitchesJunior": 4,
+    "breakerMaxSwitchesSenior": 6,
+    "fuseSlotCount": 2,
+    "includeCableResistance": false,
+    "counterweightLeftMassesJunior": 1,
+    "counterweightLeftMassesSenior": 2,
+    "includeFrictionOffset": false,
+    "includeObsoleteReport": false
+  },
+  "threat": {
+    "checkpointPenaltySec": {
+      "junior": 20,
+      "senior": 30
+    },
+    "attackCooldownSec": 90,
+    "flashlightReactionSec": 3.5,
+    "jumpscareFrames": [
+      {
+        "rgb": "procedural:jumpscare_01",
+        "depth": "procedural:jumpscare_01",
+        "aspect": "16:9",
+        "convergencePlane": 0.4,
+        "maxStereoSeparation": 0.024
+      },
+      {
+        "rgb": "procedural:jumpscare_02",
+        "depth": "procedural:jumpscare_02",
+        "aspect": "16:9",
+        "convergencePlane": 0.35,
+        "maxStereoSeparation": 0.032
+      }
+    ]
+  },
+  "rooms": [
+    {
+      "id": "room1_airlock",
+      "code": "SECTOR B4-01",
+      "title": "Primary Airlock",
+      "scene": {
+        "rgb": "procedural:room1_airlock",
+        "depth": "procedural:room1_airlock",
+        "aspect": "21:9",
+        "convergencePlane": 0.45,
+        "maxStereoSeparation": 0.014
+      },
+      "initialPan": 0.5,
+      "exits": {
+        "left": "room2_genbay",
+        "right": "room3_workshop"
+      },
+      "supportsStalking": false,
+      "hotspots": [
+        {
+          "id": "hs_airlock_to_genbay",
+          "kind": "door",
+          "targetId": "room2_genbay",
+          "rect": { "x": 0.05, "y": 0.24, "w": 0.13, "h": 0.56 },
+          "directionHint": "left"
+        },
+        {
+          "id": "hs_airlock_clue_1a",
+          "kind": "clue",
+          "targetId": "clue_1a_series_parallel",
+          "rect": { "x": 0.23, "y": 0.46, "w": 0.08, "h": 0.18 }
+        },
+        {
+          "id": "hs_airlock_counterweight",
+          "kind": "puzzle",
+          "targetId": "counterweight_lock",
+          "rect": { "x": 0.41, "y": 0.34, "w": 0.18, "h": 0.36 },
+          "directionHint": "center"
+        },
+        {
+          "id": "hs_airlock_to_workshop",
+          "kind": "door",
+          "targetId": "room3_workshop",
+          "rect": { "x": 0.82, "y": 0.24, "w": 0.13, "h": 0.56 },
+          "directionHint": "right"
+        }
+      ]
+    },
+    {
+      "id": "room2_genbay",
+      "code": "SECTOR B4-02",
+      "title": "Generator Bay",
+      "scene": {
+        "rgb": "procedural:room2_genbay",
+        "depth": "procedural:room2_genbay",
+        "aspect": "21:9",
+        "convergencePlane": 0.45,
+        "maxStereoSeparation": 0.014
+      },
+      "initialPan": 0.5,
+      "exits": {
+        "left": "room1_airlock",
+        "right": "room4_office"
+      },
+      "supportsStalking": true,
+      "hotspots": []
+    },
+    {
+      "id": "room3_workshop",
+      "code": "SECTOR B4-03",
+      "title": "Fuse Test Workshop",
+      "scene": {
+        "rgb": "procedural:room3_workshop",
+        "depth": "procedural:room3_workshop",
+        "aspect": "21:9",
+        "convergencePlane": 0.45,
+        "maxStereoSeparation": 0.014
+      },
+      "initialPan": 0.5,
+      "exits": {
+        "left": "room1_airlock",
+        "right": "room4_office"
+      },
+      "supportsStalking": false,
+      "hotspots": []
+    },
+    {
+      "id": "room4_office",
+      "code": "SECTOR B4-04",
+      "title": "Chief Engineer's Archive",
+      "scene": {
+        "rgb": "procedural:room4_office",
+        "depth": "procedural:room4_office",
+        "aspect": "21:9",
+        "convergencePlane": 0.45,
+        "maxStereoSeparation": 0.014
+      },
+      "initialPan": 0.5,
+      "exits": {
+        "left": "room2_genbay",
+        "right": "room3_workshop"
+      },
+      "supportsStalking": true,
+      "hotspots": []
+    }
+  ]
+}

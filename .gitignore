@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+dist-ssr/
+*.local
+
+# Android / Capacitor builds & caches
+android/app/build/
+android/build/
+android/.gradle/
+android/.idea/
+android/local.properties
+android/app/src/main/assets/public/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Python environments & caches
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Depth Anything & ML model weights / raw unoptimized inputs
+tools/models/
+tools/raw_input/
+.cache/
+*.pth
+*.pt
+*.onnx
+*.safetensors
+*.ckpt
+*.h5
+
+# Editor & OS artifacts
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+.vscode/*
+!.vscode/extensions.json
