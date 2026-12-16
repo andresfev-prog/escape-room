@@ -50,12 +50,15 @@ def normalize_depth_array(
         norm = np.clip((arr - p_low) / (p_high - p_low), 0.0, 1.0)
 
     if mode == "closeup":
-        # Adjustment #2: Interactive control plane anchored near C0 = 0.50 (zero disparity)
-        # while recessed housings/backgrounds recede gently (< 0.50).
-        norm = np.clip(0.18 + norm * 0.42, 0.0, 0.62)
+        # Adjustment #2: Interactive front face anchored tightly at C0 = 0.50
+        # (zero disparity for touch precision), while recessed cavities & walls recede (< 0.50).
+        norm = np.clip(0.16 + norm * 0.36, 0.0, 0.53)
     elif mode == "jumpscare":
-        # Strong pop-out curve so hands/visor burst past convergence plane (> 0.85)
-        norm = np.power(norm, 0.72)
+        # Push outstretched hands/visor strongly into [0.85..1.0] pop-out zone
+        p_low_j, p_high_j = np.percentile(arr, [2.0, 96.0])
+        if p_high_j - p_low_j > 1e-5:
+            norm = np.clip((arr - p_low_j) / (p_high_j - p_low_j), 0.0, 1.0)
+        norm = np.power(norm, 0.66)
     else:
         # Room exploration: balanced cinematic depth relief
         norm = np.power(norm, 0.90)
