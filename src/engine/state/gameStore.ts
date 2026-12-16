@@ -1,8 +1,21 @@
 import { create } from 'zustand';
 import { getCaseById } from '../../cases';
 import type { Difficulty, IntensityMode } from '../../cases/types';
+import {
+  generatePhysicsRunConfig,
+  type FuseWiringMode,
+  type PhysicsRunConfig,
+} from '../../cases/physics-blackout/rngGenerator';
 
 export type ScreenMode = 'lobby' | 'explore';
+export type PuzzleId = 'breaker_panel' | 'fuse_console' | 'counterweight_lock';
+export type NoiseEventKind = 'breaker_short' | 'fuse_overload' | 'bolt_clang';
+
+export interface NoiseEventRecord {
+  kind: NoiseEventKind;
+  elapsedSec: number;
+  intensity: number; // 0..1 contribution ready for ThreatDirector (Hito 4)
+}
 
 function detectDebugCoords(): boolean {
   if (typeof window === 'undefined') return false;
@@ -18,6 +31,8 @@ function generateRunSeed(): string {
   }
   return out;
 }
+
+const initialSeed = generateRunSeed();
 
 export interface GameState {
   screen: ScreenMode;
@@ -39,6 +54,23 @@ export interface GameState {
   portraitPaused: boolean;
   remainingSec: number;
   runSeed: string;
+  physicsRun: PhysicsRunConfig;
+
+  /** Progression & persistent machine state across room transitions / checkpoints */
+  solvedPuzzles: Record<PuzzleId, boolean>;
+  breakerSwitches: Record<string, boolean>;
+  fuseSlots: [string | null, string | null];
+  fuseMode: FuseWiringMode;
+  counterweightPlacements: Record<string, number>;
+
+  /** Noise telemetry emitted by loud mistakes for Hito 4 ThreatDirector */
+  noiseEvents: NoiseEventRecord[];
+  noiseMeter: number;
+
+  /** Escaped finale state (emitted when Counterweight Lock unlocks blast door) */
+  escaped: boolean;
+  escapedElapsedSec: number | null;
+
   /** Elapsed seconds when last enemy attack occurred, used for 90s minimum cooldown */
   lastAttackElapsedSec: number | null;
   debugCoords: boolean;
@@ -66,6 +98,16 @@ export interface GameState {
   closeFieldNotes: () => void;
   selectNote: (clueId: string) => void;
   toggleReadableNotesMode: () => void;
+
+  // Machine interaction actions
+  toggleBreakerSwitch: (bayId: string) => void;
+  resetBreakerSwitches: () => void;
+  setFuseMode: (mode: FuseWiringMode) => void;
+  setFuseSlot: (slotIndex: 0 | 1, cartridgeId: string | null) => void;
+  clearFuseSlots: () => void;
+  placeCounterweight: (weightId: string, notch: number | null) => void;
+  markPuzzleSolved: (puzzleId: PuzzleId) => void;
+  recordNoise: (kind: NoiseEventKind, intensity?: number) => void;
 }
 
 export const useGameStore = create<GameState>((set, get) => ({
@@ -86,7 +128,23 @@ export const useGameStore = create<GameState>((set, get) => ({
   readableNotesMode: false,
   portraitPaused: false,
   remainingSec: 600,
-  runSeed: generateRunSeed(),
+  runSeed: initialSeed,
+  physicsRun: generatePhysicsRunConfig(initialSeed, 'junior'),
+
+  solvedPuzzles: {
+    breaker_panel: false,
+    fuse_console: false,
+    counterweight_lock: false,
+  },
+  breakerSwitches: {},
+  fuseSlots: [null, null],
+  fuseMode: 'series',
+  counterweightPlacements: {},
+
+  noiseEvents: [],
+  noiseMeter: 0,
+  escaped: false,
+  escapedElapsedSec: null,
   lastAttackElapsedSec: null,
   debugCoords: detectDebugCoords(),
 
@@ -101,7 +159,12 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
   },
 
-  setDifficulty: (difficulty) => set({ difficulty }),
+  setDifficulty: (difficulty) =>
+    set((s) => ({
+      difficulty,
+      physicsRun: generatePhysicsRunConfig(s.runSeed, difficulty),
+    })),
+
   setIntensity: (intensity) => set({ intensity }),
   toggleAnaglyph: () => set((s) => ({ anaglyphEnabled: !s.anaglyphEnabled })),
   setAnaglyph: (anaglyphEnabled) => set({ anaglyphEnabled }),
@@ -112,8 +175,10 @@ export const useGameStore = create<GameState>((set, get) => ({
   setPortraitPaused: (portraitPaused) => set({ portraitPaused }),
 
   startRun: () => {
-    const manifest = getCaseById(get().selectedCaseId);
+    const state = get();
+    const manifest = getCaseById(state.selectedCaseId);
     const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
+    const nextSeed = generateRunSeed();
     set({
       screen: 'explore',
       currentRoomId: manifest.startingRoomId,
@@ -124,14 +189,30 @@ export const useGameStore = create<GameState>((set, get) => ({
       activeNoteId: null,
       remainingSec: manifest.durationSec,
       flashlightOn: true,
-      runSeed: generateRunSeed(),
+      runSeed: nextSeed,
+      physicsRun: generatePhysicsRunConfig(nextSeed, state.difficulty),
+      solvedPuzzles: {
+        breaker_panel: false,
+        fuse_console: false,
+        counterweight_lock: false,
+      },
+      breakerSwitches: {},
+      fuseSlots: [null, null],
+      fuseMode: 'series',
+      counterweightPlacements: {},
+      noiseEvents: [],
+      noiseMeter: 0,
+      escaped: false,
+      escapedElapsedSec: null,
       lastAttackElapsedSec: null,
     });
   },
 
   staffReset: () => {
-    const manifest = getCaseById(get().selectedCaseId);
+    const state = get();
+    const manifest = getCaseById(state.selectedCaseId);
     const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
+    const nextSeed = generateRunSeed();
     set({
       screen: 'lobby',
       currentRoomId: manifest.startingRoomId,
@@ -143,15 +224,32 @@ export const useGameStore = create<GameState>((set, get) => ({
       readableNotesMode: false,
       remainingSec: manifest.durationSec,
       flashlightOn: true,
-      runSeed: generateRunSeed(),
+      runSeed: nextSeed,
+      physicsRun: generatePhysicsRunConfig(nextSeed, state.difficulty),
+      solvedPuzzles: {
+        breaker_panel: false,
+        fuse_console: false,
+        counterweight_lock: false,
+      },
+      breakerSwitches: {},
+      fuseSlots: [null, null],
+      fuseMode: 'series',
+      counterweightPlacements: {},
+      noiseEvents: [],
+      noiseMeter: 0,
+      escaped: false,
+      escapedElapsedSec: null,
       lastAttackElapsedSec: null,
     });
   },
 
   tickSecond: () => {
-    const { screen, remainingSec, portraitPaused } = get();
-    if (screen !== 'explore' || remainingSec <= 0 || portraitPaused) return;
-    set({ remainingSec: Math.max(0, remainingSec - 1) });
+    const { screen, remainingSec, portraitPaused, escaped } = get();
+    if (screen !== 'explore' || remainingSec <= 0 || portraitPaused || escaped) return;
+    set((s) => ({
+      remainingSec: Math.max(0, s.remainingSec - 1),
+      noiseMeter: Math.max(0, s.noiseMeter - 0.012),
+    }));
   },
 
   applyCheckpointPenalty: () => {
@@ -168,6 +266,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({
       remainingSec: Math.max(0, state.remainingSec - penalty),
       lastAttackElapsedSec: elapsed,
+      noiseMeter: 0,
     });
   },
 
@@ -205,4 +304,83 @@ export const useGameStore = create<GameState>((set, get) => ({
   closeFieldNotes: () => set({ fieldNotesOpen: false }),
   selectNote: (clueId) => set({ activeNoteId: clueId }),
   toggleReadableNotesMode: () => set((s) => ({ readableNotesMode: !s.readableNotesMode })),
+
+  toggleBreakerSwitch: (bayId) =>
+    set((s) => {
+      if (s.solvedPuzzles.breaker_panel) return s;
+      return {
+        breakerSwitches: {
+          ...s.breakerSwitches,
+          [bayId]: !s.breakerSwitches[bayId],
+        },
+      };
+    }),
+
+  resetBreakerSwitches: () => set({ breakerSwitches: {} }),
+
+  setFuseMode: (fuseMode) =>
+    set((s) => (s.solvedPuzzles.fuse_console ? s : { fuseMode })),
+
+  setFuseSlot: (slotIndex, cartridgeId) =>
+    set((s) => {
+      if (s.solvedPuzzles.fuse_console) return s;
+      const next: [string | null, string | null] = [...s.fuseSlots] as [
+        string | null,
+        string | null,
+      ];
+      // Prevent duplicating same cartridge in both slots
+      if (cartridgeId !== null) {
+        const other: 0 | 1 = slotIndex === 0 ? 1 : 0;
+        if (next[other] === cartridgeId) {
+          next[other] = null;
+        }
+      }
+      next[slotIndex] = cartridgeId;
+      return { fuseSlots: next };
+    }),
+
+  clearFuseSlots: () => set({ fuseSlots: [null, null] }),
+
+  placeCounterweight: (weightId, notch) =>
+    set((s) => {
+      if (s.solvedPuzzles.counterweight_lock) return s;
+      const next = { ...s.counterweightPlacements };
+      if (notch === null) {
+        delete next[weightId];
+      } else {
+        // One weight per notch: if another weight already hangs at `notch`, return it to shelf
+        for (const [k, existingNotch] of Object.entries(next)) {
+          if (existingNotch === notch && k !== weightId) {
+            delete next[k];
+          }
+        }
+        next[weightId] = Math.max(1, Math.min(6, notch));
+      }
+      return { counterweightPlacements: next };
+    }),
+
+  markPuzzleSolved: (puzzleId) =>
+    set((s) => {
+      const nextSolved = { ...s.solvedPuzzles, [puzzleId]: true };
+      const manifest = getCaseById(s.selectedCaseId);
+      const isEscaped = puzzleId === 'counterweight_lock' || s.escaped;
+      return {
+        solvedPuzzles: nextSolved,
+        escaped: isEscaped,
+        escapedElapsedSec:
+          isEscaped && s.escapedElapsedSec === null
+            ? manifest.durationSec - s.remainingSec
+            : s.escapedElapsedSec,
+      };
+    }),
+
+  recordNoise: (kind, intensity = 0.28) =>
+    set((s) => {
+      const manifest = getCaseById(s.selectedCaseId);
+      const elapsedSec = manifest.durationSec - s.remainingSec;
+      return {
+        noiseEvents: [...s.noiseEvents, { kind, elapsedSec, intensity }],
+        noiseMeter: Math.min(1, s.noiseMeter + intensity),
+      };
+    }),
 }));

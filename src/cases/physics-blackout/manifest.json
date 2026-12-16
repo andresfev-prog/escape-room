@@ -310,7 +310,7 @@
       "code": "UNIT 01 // GENERATOR BAY",
       "title": "Main Breaker Panel",
       "subtitle": "Series & Parallel Circuit Routing",
-      "bottomHint": "Inspect switch bays & copper busbar — live switch rig activates in Milestone 3.",
+      "bottomHint": "Close healthy parallel bays, isolate faults, then pull Master Test.",
       "scene": {
         "rgb": "./assets/cases/physics-blackout/closeup_breaker_panel_rgb.webp",
         "depth": "./assets/cases/physics-blackout/closeup_breaker_panel_depth.webp",
@@ -325,7 +325,7 @@
       "code": "UNIT 02 // FUSE WORKSHOP",
       "title": "High-Load Fuse Console",
       "subtitle": "2-Slot Resistance & Ohm's Law",
-      "bottomHint": "Inspect analog ammeter & 2-slot brass clips — cartridge rig activates in Milestone 3.",
+      "bottomHint": "Place 2 ceramic fuses, select Series or Parallel, then engage load.",
       "scene": {
         "rgb": "./assets/cases/physics-blackout/closeup_fuse_console_rgb.webp",
         "depth": "./assets/cases/physics-blackout/closeup_fuse_console_depth.webp",
@@ -340,7 +340,7 @@
       "code": "UNIT 03 // PRIMARY AIRLOCK",
       "title": "Blast Door Counterweight Lock",
       "subtitle": "Torque & Lever Equilibrium",
-      "bottomHint": "Inspect central fulcrum & release bolt — weighted beam rig activates in Milestone 3.",
+      "bottomHint": "Hang weights on notches 1–6 until needle hits 0, then pull Release Bolt.",
       "scene": {
         "rgb": "./assets/cases/physics-blackout/closeup_counterweight_rgb.webp",
         "depth": "./assets/cases/physics-blackout/closeup_counterweight_depth.webp",

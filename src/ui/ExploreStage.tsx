@@ -4,6 +4,7 @@ import type { RoomHotspot } from '../cases/types';
 import { useGameStore } from '../engine/state/gameStore';
 import { WebGL2AnaglyphCanvas } from '../engine/renderer/WebGL2AnaglyphCanvas';
 import { preloadSceneTexturePair } from '../engine/renderer/proceduralScenes';
+import { DIEGETIC_PALETTE, toDuboisOverlayColor } from '../engine/renderer/duboisColor';
 import { SilverGlintHotspots } from '../engine/navigation/SilverGlintHotspots';
 import { IdleDirectionalArrows } from '../engine/navigation/IdleDirectionalArrows';
 import { FieldNotesDrawer } from '../engine/clues/FieldNotesDrawer';
@@ -15,15 +16,19 @@ import { useFullscreen } from './useFullscreen';
 const IDLE_DELAY_MS = 3500;
 const TRANSITION_HALF_MS = 175;
 
-/**
- * Full 4-Room Ring Exploration Stage (Hito 2):
- * - Real 2560x1080 Google Flow rooms + CPU Depth Maps in single-pass Dubois WebGL2
- * - Strict 12px Tap vs Drag panoramic panning with inertia
- * - Zero nav shortcut bars; Idle-Only directional chevrons appear softly after ~3.5s
- * - Subtle flashlight-reactive metallic silver glints anchored in exact scene UV space
- * - 350ms dark transition fade + procedural door/footsteps audio + adjacent preloading
- * - Real 16:9 contained machine close-ups + collectible Field Notes binder
- */
+// Exact UV positions of the 3 overhead caged pilot lamps above the Primary Airlock blast door
+const AIRLOCK_PILOT_LAMPS = [
+  { key: 'breaker_panel' as const, x: 43.2, y: 21.8, label: 'Breaker Bus Online' },
+  { key: 'fuse_console' as const, x: 50.0, y: 21.8, label: 'Fuse Latch Released' },
+  { key: 'counterweight_lock' as const, x: 56.9, y: 21.8, label: 'Blast Door Unsealed' },
+];
+
+function formatDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export function ExploreStage() {
   const {
     selectedCaseId,
@@ -39,6 +44,11 @@ export function ExploreStage() {
     stereoScale,
     flashlightOn,
     debugCoords,
+    physicsRun,
+    solvedPuzzles,
+    escaped,
+    escapedElapsedSec,
+    runSeed,
     tickSecond,
     enterRoom,
     openCloseup,
@@ -48,8 +58,7 @@ export function ExploreStage() {
     closeFieldNotes,
     selectNote,
     toggleReadableNotesMode,
-    toggleAnaglyph,
-    toggleFlashlight,
+    staffReset,
   } = useGameStore();
 
   const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
@@ -75,13 +84,11 @@ export function ExploreStage() {
   const toastTimerRef = useRef<number | null>(null);
   const panSeqRef = useRef(0);
 
-  // 10:00 countdown clock tick (automatically paused when PortraitGuard is active)
   useEffect(() => {
     const id = window.setInterval(() => tickSecond(), 1000);
     return () => window.clearInterval(id);
   }, [tickSecond]);
 
-  // Reset idle timer on any interaction; reveal faint arrows only after ~3.5s of stillness
   const markActive = useCallback(() => {
     setIsIdle(false);
     if (idleTimerRef.current !== null) {
@@ -93,7 +100,7 @@ export function ExploreStage() {
   }, []);
 
   useEffect(() => {
-    if (activeCloseup || fieldNotesOpen || transitioning) {
+    if (activeCloseup || fieldNotesOpen || transitioning || escaped) {
       setIsIdle(false);
       if (idleTimerRef.current !== null) {
         window.clearTimeout(idleTimerRef.current);
@@ -107,9 +114,8 @@ export function ExploreStage() {
         window.clearTimeout(idleTimerRef.current);
       }
     };
-  }, [currentRoomId, activeCloseup, fieldNotesOpen, transitioning, markActive]);
+  }, [currentRoomId, activeCloseup, fieldNotesOpen, transitioning, escaped, markActive]);
 
-  // Clear pending transition timers on unmount
   useEffect(() => {
     return () => {
       transitionTimersRef.current.forEach((id) => window.clearTimeout(id));
@@ -117,7 +123,6 @@ export function ExploreStage() {
     };
   }, []);
 
-  // Silently preload adjacent rooms + current room's machine close-up for instant transitions
   useEffect(() => {
     if (!currentRoom) return;
     const neighborIds = [currentRoom.exits.left, currentRoom.exits.right].filter(
@@ -232,20 +237,16 @@ export function ExploreStage() {
 
   if (!currentRoom) return null;
 
+  const lampColor = toDuboisOverlayColor(DIEGETIC_PALETTE.amberMuted, anaglyphEnabled);
+  const lampCore = toDuboisOverlayColor(DIEGETIC_PALETTE.boneWhite, anaglyphEnabled);
+
   return (
     <div className="explore-root">
       {activeCloseup ? (
         <MachineCloseupView
           closeup={activeCloseup}
-          anaglyphEnabled={anaglyphEnabled}
-          stereoScale={stereoScale}
-          flashlightOn={flashlightOn}
-          debugCoords={debugCoords}
-          collectedCount={collectedClueIds.length}
           onStepBack={closeCloseup}
           onOpenFieldNotes={() => openFieldNotes()}
-          onToggleAnaglyph={toggleAnaglyph}
-          onToggleFlashlight={toggleFlashlight}
           onToggleFullscreen={toggleFullscreen}
           isFullscreen={isFullscreen}
           canFullscreen={canFullscreen}
@@ -271,6 +272,29 @@ export function ExploreStage() {
             onLightSceneMove={handleLightMove}
             onInteraction={markActive}
           >
+            {/* Progressive overhead pilot lamps above Primary Airlock blast door */}
+            {currentRoom.id === 'room1_airlock' && (
+              <div className="airlock-lamps-layer" aria-hidden="true">
+                {AIRLOCK_PILOT_LAMPS.map((lamp) => {
+                  const isLit = solvedPuzzles[lamp.key];
+                  if (!isLit) return null;
+                  return (
+                    <span
+                      key={lamp.key}
+                      className="airlock-pilot-glow"
+                      data-pilot-lamp={lamp.key}
+                      style={{
+                        left: `${lamp.x}%`,
+                        top: `${lamp.y}%`,
+                        '--lamp-glow': lampColor,
+                        '--lamp-core': lampCore,
+                      } as Record<string, string>}
+                    />
+                  );
+                })}
+              </div>
+            )}
+
             <SilverGlintHotspots
               hotspots={currentRoom.hotspots}
               difficulty={difficulty}
@@ -307,18 +331,47 @@ export function ExploreStage() {
         </>
       )}
 
-      {/* Collectible Field Notes overlay works seamlessly in both Rooms and Close-ups */}
+      {/* Collectible Field Notes overlay synchronized with live seeded PhysicsRunConfig */}
       <FieldNotesDrawer
         isOpen={fieldNotesOpen}
         clues={activeCase.clues}
         collectedClueIds={collectedClueIds}
         activeNoteId={activeNoteId}
-        difficulty={difficulty}
+        physicsRun={physicsRun}
         readableMode={readableNotesMode}
         onSelectNote={selectNote}
         onToggleReadable={toggleReadableNotesMode}
         onClose={closeFieldNotes}
       />
+
+      {/* Escaped Finale Banner (emitted when Counterweight Lock unseals blast door) */}
+      {escaped && (
+        <div className="escape-banner-backdrop" role="dialog" aria-modal="true" aria-label="Blast door unsealed">
+          <div className="escape-banner-card">
+            <p className="escape-eyebrow">SECTOR B4-01 // CONTAINMENT OVERRIDE COMPLETE</p>
+            <h1>AIRLOCK UNSEALED — ESCAPED</h1>
+            <div className="escape-stats-row">
+              <span>TIME: {formatDuration(escapedElapsedSec ?? 0)}</span>
+              <span>·</span>
+              <span>MODE: {difficulty.toUpperCase()}</span>
+              <span>·</span>
+              <span>NOTES: {collectedClueIds.length}</span>
+              <span>·</span>
+              <span>SEED: {runSeed}</span>
+            </div>
+            <button
+              type="button"
+              className="btn-enter-sublevel"
+              onClick={() => {
+                audioEngine.stopAmbient();
+                staffReset();
+              }}
+            >
+              RETURN TO MONITOR TERMINAL →
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 350ms dark transition curtain between rooms */}
       <div

@@ -14,7 +14,13 @@ export type SoundId =
   | 'jumpscare_stinger'
   | 'door_transition'
   | 'paper_pickup'
-  | 'step_walk';
+  | 'step_walk'
+  | 'fuse_insert'
+  | 'fuse_blow'
+  | 'latch_unlock'
+  | 'bolt_clang'
+  | 'weight_clink'
+  | 'blastdoor_open';
 
 class OfflineAudioEngine {
   private ctx: AudioContext | null = null;
@@ -381,6 +387,161 @@ class OfflineAudioEngine {
         g.connect(panner);
         osc.start(now);
         osc.stop(now + 0.13);
+        break;
+      }
+
+      case 'fuse_insert': {
+        // Ceramic + brass clip snap
+        [0, 0.03].forEach((offset, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = idx === 0 ? 'triangle' : 'square';
+          osc.frequency.setValueAtTime(idx === 0 ? 1280 : 780, now + offset);
+          osc.frequency.exponentialRampToValueAtTime(260, now + offset + 0.032);
+          g.gain.setValueAtTime(0.20, now + offset);
+          g.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.038);
+          osc.connect(g);
+          g.connect(panner);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.042);
+        });
+        break;
+      }
+
+      case 'fuse_blow': {
+        // Sharp filament pop + electrical thermal trip crackle
+        const pop = ctx.createOscillator();
+        const pg = ctx.createGain();
+        pop.type = 'sawtooth';
+        pop.frequency.setValueAtTime(520, now);
+        pop.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+        pg.gain.setValueAtTime(0.42, now);
+        pg.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+        pop.connect(pg);
+        pg.connect(panner);
+        pop.start(now);
+        pop.stop(now + 0.21);
+
+        const len = Math.floor(ctx.sampleRate * 0.36);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.value = 2400;
+        const ng = ctx.createGain();
+        ng.gain.value = 0.36;
+        src.connect(hp);
+        hp.connect(ng);
+        ng.connect(panner);
+        src.start(now);
+        break;
+      }
+
+      case 'latch_unlock': {
+        // Heavy industrial solenoid THUNK + confirming power hum
+        const thud = ctx.createOscillator();
+        const tg = ctx.createGain();
+        thud.type = 'triangle';
+        thud.frequency.setValueAtTime(165, now);
+        thud.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+        tg.gain.setValueAtTime(0.45, now);
+        tg.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+        thud.connect(tg);
+        tg.connect(panner);
+        thud.start(now);
+        thud.stop(now + 0.28);
+
+        const chime = ctx.createOscillator();
+        const cg = ctx.createGain();
+        chime.type = 'sine';
+        chime.frequency.setValueAtTime(330, now + 0.08);
+        chime.frequency.setValueAtTime(440, now + 0.22);
+        cg.gain.setValueAtTime(0.001, now + 0.08);
+        cg.gain.linearRampToValueAtTime(0.14, now + 0.12);
+        cg.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+        chime.connect(cg);
+        cg.connect(panner);
+        chime.start(now + 0.08);
+        chime.stop(now + 0.58);
+        break;
+      }
+
+      case 'bolt_clang': {
+        // Loud dry metallic clang against jammed steel bolt (alerts entity in Hito 4)
+        [310, 468, 792].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = idx === 0 ? 'square' : 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + 0.28);
+          g.gain.setValueAtTime(0.24 / (idx + 1), now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+          osc.connect(g);
+          g.connect(panner);
+          osc.start(now);
+          osc.stop(now + 0.36);
+        });
+        break;
+      }
+
+      case 'weight_clink': {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(160, now + 0.09);
+        g.gain.setValueAtTime(0.24, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.connect(g);
+        g.connect(panner);
+        osc.start(now);
+        osc.stop(now + 0.12);
+        break;
+      }
+
+      case 'blastdoor_open': {
+        // Pneumatic decompression hiss + deep mechanical door rumble
+        const len = Math.floor(ctx.sampleRate * 1.15);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 2.4) * 0.45;
+        }
+        const hiss = ctx.createBufferSource();
+        hiss.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1900, now);
+        bp.frequency.exponentialRampToValueAtTime(620, now + 1.0);
+        const hg = ctx.createGain();
+        hg.gain.value = 0.32;
+        hiss.connect(bp);
+        bp.connect(hg);
+        hg.connect(panner);
+        hiss.start(now);
+
+        const rumble = ctx.createOscillator();
+        const rg = ctx.createGain();
+        rumble.type = 'sawtooth';
+        rumble.frequency.setValueAtTime(64, now + 0.15);
+        rumble.frequency.linearRampToValueAtTime(38, now + 1.35);
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 140;
+        rg.gain.setValueAtTime(0.001, now + 0.15);
+        rg.gain.linearRampToValueAtTime(0.42, now + 0.38);
+        rg.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+        rumble.connect(lp);
+        lp.connect(rg);
+        rg.connect(panner);
+        rumble.start(now + 0.15);
+        rumble.stop(now + 1.5);
         break;
       }
     }
