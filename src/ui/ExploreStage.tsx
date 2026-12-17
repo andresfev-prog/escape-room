@@ -102,9 +102,20 @@ export function ExploreStage() {
     flickerOverride,
     warningShake,
     threatStripMessage,
+    passDirection,
     qaTriggerStalk,
     qaTriggerFlashlightWarning,
   } = useThreatDirector(activeCase, showBriefMessage);
+
+  // Start low-passed room ambience strictly upon entering exploration (never during Intro)
+  useEffect(() => {
+    audioEngine.stopIntroMusic(0.1);
+    audioEngine.startAmbient();
+    return () => {
+      audioEngine.stopAmbient();
+      audioEngine.stopThreatCues();
+    };
+  }, []);
 
   // 10:00 countdown clock tick (pauses on PortraitGuard, Escaped, Timeout)
   useEffect(() => {
@@ -437,6 +448,7 @@ export function ExploreStage() {
           difficulty={difficulty}
           anaglyphEnabled={anaglyphEnabled}
           stereoScale={stereoScale}
+          passDirection={passDirection}
           onJumpscareDone={handleJumpscareDone}
           onRecoveryDone={handleRecoveryDone}
         />

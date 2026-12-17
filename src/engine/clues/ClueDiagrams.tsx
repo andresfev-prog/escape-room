@@ -9,55 +9,107 @@ interface ClueDiagramProps {
 }
 
 /**
- * Crisp, Red/Cyan-anaglyph-safe SVG physics diagrams driven directly by the live
- * session's PhysicsRunConfig (zero dev strings, zero color-only encodings).
+ * Hand-inked technical engineering drafting schematics (ANSI/IEC zigzag resistors,
+ * knife-switch contacts, solder nodes, dimension extension arrows, and cast-iron cross-hatching).
+ * 100% Red/Cyan-anaglyph-safe and driven directly by the live session's PhysicsRunConfig.
  */
 export function ClueDiagram({ kind, physicsRun, lightInk }: ClueDiagramProps) {
-  const stroke = lightInk ? '#E4DFD4' : '#1E2124';
-  const muted = lightInk ? '#A5B0BA' : '#555B60';
-  const accent = lightInk ? '#D8C89E' : '#3C352A';
+  const ink = lightInk ? '#E8E3D8' : '#1B1E21';
+  const muted = lightInk ? '#9EA9B3' : '#4E5459';
+  const accent = lightInk ? '#D8C89E' : '#3A3126';
   const { difficulty } = physicsRun;
 
+  // Standard ANSI zigzag resistor centered horizontally around (cx, cy), spanning 48px wide
+  const resistorZigzag = (cx: number, cy: number) =>
+    `M ${cx - 24} ${cy} l 4 -6.5 l 8 13 l 8 -13 l 8 13 l 8 -13 l 8 13 l 4 -6.5`;
+
+  // Technical drafting hatching pattern id unique to ink polarity
+  const hatchId = lightInk ? 'techHatchLight' : 'techHatchDark';
+  const inkFilterId = lightInk ? 'techInkLight' : 'techInkDark';
+
+  const sharedDefs = (
+    <defs>
+      {/* Subtle organic fountain-pen / technical drafting line jitter (gentle enough for razor legibility) */}
+      <filter id={inkFilterId} x="-4%" y="-6%" width="108%" height="112%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="0.65" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <pattern id={hatchId} width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+        <line x1="0" y1="0" x2="0" y2="6" stroke={ink} strokeOpacity="0.32" strokeWidth="1" />
+      </pattern>
+    </defs>
+  );
+
   switch (kind) {
+    /* NOTE 1A: Series vs Parallel Circuit Drafting Sheet (Battery, Knife Switches, Lamps, Break X) */
     case 'series_parallel':
       return (
-        <svg viewBox="0 0 360 124" className="clue-diagram-svg" role="img" aria-label="Series versus Parallel circuit schematic">
-          <text x="88" y="15" textAnchor="middle" fill={stroke} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700">
-            SERIES (1 PATH)
-          </text>
-          <rect x="14" y="22" width="148" height="92" fill="none" stroke={muted} strokeDasharray="3 3" />
-          <path d="M32 46 H72 M98 46 H144 V92 H32 V46" fill="none" stroke={stroke} strokeWidth="2" />
-          <path d="M76 39 L94 53 M94 39 L76 53" stroke={stroke} strokeWidth="2.4" />
-          <circle cx="62" cy="92" r="8.5" fill="none" stroke={muted} strokeWidth="2" />
-          <circle cx="114" cy="92" r="8.5" fill="none" stroke={muted} strokeWidth="2" />
-          <text x="88" y="109" textAnchor="middle" fill={muted} fontSize="9" fontFamily="var(--font-mono)">
-            1 BREAK = ALL OFF
-          </text>
+        <svg viewBox="0 0 360 128" className="clue-diagram-svg" role="img" aria-label="Series versus Parallel circuit technical schematic">
+          {sharedDefs}
+          {/* Subtle drafting border + vertical divider */}
+          <line x1="180" y1="6" x2="180" y2="122" stroke={muted} strokeWidth="0.9" strokeDasharray="4 3" />
 
-          <text x="272" y="15" textAnchor="middle" fill={stroke} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700">
-            PARALLEL (SPLIT)
-          </text>
-          <rect x="198" y="22" width="148" height="92" fill="none" stroke={muted} strokeDasharray="3 3" />
-          <path d="M214 42 V96 M330 42 V96" fill="none" stroke={stroke} strokeWidth="2.2" />
-          <path d="M214 46 H258 M286 46 H330" fill="none" stroke={muted} strokeWidth="1.8" />
-          <path d="M264 40 L280 52 M280 40 L264 52" stroke={stroke} strokeWidth="2.2" />
-          <path d="M214 82 H330" fill="none" stroke={stroke} strokeWidth="2.2" />
-          <circle cx="272" cy="82" r="9.5" fill={accent} fillOpacity="0.22" stroke={stroke} strokeWidth="2.2" />
-          <text x="272" y="85.5" textAnchor="middle" fill={stroke} fontSize="8.5" fontFamily="var(--font-mono)" fontWeight="700">
-            ON
-          </text>
-          <text x="272" y="109" textAnchor="middle" fill={stroke} fontSize="9" fontFamily="var(--font-mono)" fontWeight="700">
-            OTHER PATH LIVES
-          </text>
+          <g filter={`url(#${inkFilterId})`}>
+            {/* LEFT PANEL: SERIES (1 PATH) */}
+            <text x="90" y="15" textAnchor="middle" fill={ink} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="700" letterSpacing="0.06em">
+              SERIES (1 LOOP)
+            </text>
+            {/* Battery cell symbol on left leg */}
+            <path d="M26 42 V58 M18 58 H34 M22 64 H30 M26 64 V94 H152 V42" fill="none" stroke={ink} strokeWidth="1.9" strokeLinecap="round" />
+            <text x="14" y="55" fill={ink} fontSize="9" fontFamily="var(--font-mono)" fontWeight="700">+</text>
+            {/* Top conductor with open fault gap + X */}
+            <path d="M26 42 H66 M102 42 H152" fill="none" stroke={ink} strokeWidth="1.9" strokeLinecap="round" />
+            <circle cx="66" cy="42" r="2.6" fill={ink} />
+            <circle cx="102" cy="42" r="2.6" fill={ink} />
+            {/* Broken switch / snapped wire */}
+            <path d="M66 42 L80 31 M86 35 L98 48 M98 35 L86 48" fill="none" stroke={ink} strokeWidth="2.1" strokeLinecap="round" />
+            {/* IEC incandescent lamp symbols (circle with X) — unlit */}
+            {[62, 118].map((lx) => (
+              <g key={lx}>
+                <circle cx={lx} cy="94" r="9" fill="none" stroke={muted} strokeWidth="1.7" />
+                <path d={`M${lx - 6} 88 L${lx + 6} 100 M${lx + 6} 88 L${lx - 6} 100`} stroke={muted} strokeWidth="1.3" />
+              </g>
+            ))}
+            <text x="90" y="118" textAnchor="middle" fill={muted} fontSize="8.8" fontFamily="var(--font-mono)" fontWeight="600">
+              1 BREAK → ALL DEAD
+            </text>
+
+            {/* RIGHT PANEL: PARALLEL (SPLIT BRANCHES) */}
+            <text x="272" y="15" textAnchor="middle" fill={ink} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="700" letterSpacing="0.06em">
+              PARALLEL (2 PATHS)
+            </text>
+            {/* Battery + twin bus rails + solder nodes */}
+            <path d="M204 38 V56 M196 56 H212 M200 62 H208 M204 62 V94" fill="none" stroke={ink} strokeWidth="1.9" strokeLinecap="round" />
+            <path d="M204 38 H222 V94 H204 M332 38 V94" fill="none" stroke={ink} strokeWidth="1.9" strokeLinecap="round" />
+            {/* Solder junction dots */}
+            <circle cx="222" cy="44" r="2.8" fill={ink} />
+            <circle cx="222" cy="84" r="2.8" fill={ink} />
+            <circle cx="332" cy="44" r="2.8" fill={ink} />
+            <circle cx="332" cy="84" r="2.8" fill={ink} />
+            {/* Upper branch broken */}
+            <path d="M222 44 H260 M292 44 H332" fill="none" stroke={muted} strokeWidth="1.6" />
+            <path d="M270 38 L283 50 M283 38 L270 50" stroke={ink} strokeWidth="2.1" strokeLinecap="round" />
+            {/* Lower branch healthy closed knife switch + energized lamp with glow rays */}
+            <path d="M222 84 H266 M288 84 H332" fill="none" stroke={ink} strokeWidth="2.1" strokeLinecap="round" />
+            <circle cx="277" cy="84" r="10" fill={accent} fillOpacity="0.26" stroke={ink} strokeWidth="2" />
+            <path d="M271 78 L283 90 M283 78 L271 90" stroke={ink} strokeWidth="1.4" />
+            {/* Radiating ink dashes denoting lit bulb */}
+            <path d="M277 69 V64 M264 73 L260 69 M290 73 L294 69" stroke={ink} strokeWidth="1.5" strokeLinecap="round" />
+            <text x="272" y="118" textAnchor="middle" fill={ink} fontSize="8.8" fontFamily="var(--font-mono)" fontWeight="700">
+              HEALTHY BRANCH LIVES
+            </text>
+          </g>
         </svg>
       );
 
+    /* NOTE 1B: Breaker Schedule Table (Technical Engineering Log) */
     case 'breaker_log': {
       const activeBays = physicsRun.breaker.bays.filter((b) => b.active);
       const cols = difficulty === 'junior' ? 2 : 3;
       const cellW = cols === 2 ? 162 : 108;
       return (
         <svg viewBox="0 0 360 112" className="clue-diagram-svg" role="img" aria-label="Breaker panel live bay schedule">
+          {sharedDefs}
           {activeBays.map((b, i) => {
             const col = i % cols;
             const row = Math.floor(i / cols);
@@ -79,16 +131,26 @@ export function ClueDiagram({ kind, physicsRun, lightInk }: ClueDiagramProps) {
                   y={y}
                   width={cellW}
                   height="42"
-                  fill={isClose ? accent : 'none'}
-                  fillOpacity={isClose ? 0.16 : 0}
-                  stroke={stroke}
-                  strokeWidth={isClose ? 2 : 1.2}
-                  strokeDasharray={isClose ? undefined : '4 2'}
+                  fill={isClose ? `url(#${hatchId})` : 'none'}
+                  stroke={ink}
+                  strokeWidth={isClose ? 2 : 1.15}
+                  strokeDasharray={isClose ? undefined : '4 2.5'}
                 />
-                <text x={x + 8} y={y + 17} fill={stroke} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="700">
+                {/* Tiny knife switch glyph on right */}
+                <circle cx={x + cellW - 22} cy={y + 13} r="2" fill={ink} />
+                <circle cx={x + cellW - 10} cy={y + 13} r="2" fill={ink} />
+                <line
+                  x1={x + cellW - 22}
+                  y1={y + 13}
+                  x2={isClose ? x + cellW - 10 : x + cellW - 13}
+                  y2={isClose ? y + 13 : y + 6}
+                  stroke={ink}
+                  strokeWidth="1.8"
+                />
+                <text x={x + 7} y={y + 17} fill={ink} fontSize="10.2" fontFamily="var(--font-mono)" fontWeight="700">
                   {b.id} · {stateTag}
                 </text>
-                <text x={x + 8} y={y + 33} fill={muted} fontSize="9" fontFamily="var(--font-mono)">
+                <text x={x + 7} y={y + 33} fill={muted} fontSize="8.8" fontFamily="var(--font-mono)">
                   {b.label}
                 </text>
               </g>
@@ -98,145 +160,239 @@ export function ClueDiagram({ kind, physicsRun, lightInk }: ClueDiagramProps) {
       );
     }
 
+    /* NOTE 2A: Ohm's Law & ANSI Zigzag Series/Parallel Resistors */
     case 'ohm_rules':
       return (
-        <svg viewBox="0 0 360 120" className="clue-diagram-svg" role="img" aria-label="Two-slot Series and Parallel resistance diagram">
-          <text x="90" y="14" textAnchor="middle" fill={stroke} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">
-            SERIES: R1 + R2
-          </text>
-          <path d="M18 42 H42 M92 42 H108 M158 42 H172" stroke={stroke} strokeWidth="2" />
-          <rect x="42" y="30" width="50" height="24" fill="none" stroke={stroke} strokeWidth="2" />
-          <rect x="108" y="30" width="50" height="24" fill="none" stroke={stroke} strokeWidth="2" />
-          <text x="67" y="46" textAnchor="middle" fill={stroke} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R1</text>
-          <text x="133" y="46" textAnchor="middle" fill={stroke} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R2</text>
+        <svg viewBox="0 0 360 126" className="clue-diagram-svg" role="img" aria-label="Two-slot Series and Parallel ANSI resistor schematic">
+          {sharedDefs}
+          <line x1="180" y1="6" x2="180" y2="86" stroke={muted} strokeWidth="0.9" strokeDasharray="3 3" />
 
-          <text x="272" y="14" textAnchor="middle" fill={stroke} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">
-            PARALLEL (SPLIT)
-          </text>
-          <path d="M202 48 H224 M224 30 V66 M224 30 H246 M298 30 H320 M224 66 H246 M298 66 H320 M320 30 V66 M320 48 H342" fill="none" stroke={stroke} strokeWidth="2" />
-          <rect x="246" y="20" width="52" height="20" fill="none" stroke={stroke} strokeWidth="2" />
-          <rect x="246" y="56" width="52" height="20" fill="none" stroke={stroke} strokeWidth="2" />
-          <text x="272" y="34" textAnchor="middle" fill={stroke} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R1</text>
-          <text x="272" y="70" textAnchor="middle" fill={stroke} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R2</text>
+          <g filter={`url(#${inkFilterId})`}>
+            {/* LEFT: SERIES ZIGZAG RESISTORS */}
+            <text x="90" y="15" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">
+              SERIES: R = R1 + R2
+            </text>
+            <path
+              d={`M 16 48 H 36 ${resistorZigzag(60, 48)} H 98 ${resistorZigzag(122, 48)} H 164`}
+              fill="none"
+              stroke={ink}
+              strokeWidth="2"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            <circle cx="16" cy="48" r="2.8" fill={ink} />
+            <circle cx="164" cy="48" r="2.8" fill={ink} />
+            <text x="60" y="34" textAnchor="middle" fill={ink} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">R1</text>
+            <text x="122" y="34" textAnchor="middle" fill={ink} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">R2</text>
+            {/* Current arrow I -> */}
+            <path d="M74 68 H108 M102 64 L108 68 L102 72" fill="none" stroke={muted} strokeWidth="1.5" strokeLinecap="round" />
+            <text x="90" y="80" textAnchor="middle" fill={muted} fontSize="8.5" fontFamily="var(--font-mono)">SAME CURRENT</text>
 
-          <rect x="52" y="86" width="256" height="26" fill={accent} fillOpacity="0.16" stroke={stroke} strokeWidth="1.8" />
-          <text x="180" y="103" textAnchor="middle" fill={stroke} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">
-            OHM’S LAW:  I = V ÷ R_total
-          </text>
+            {/* RIGHT: PARALLEL ZIGZAG RESISTORS */}
+            <text x="272" y="12.5" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">
+              PARALLEL (LOWER R)
+            </text>
+            <path
+              d={`M 196 53 H 222 M 222 36 V 70 M 222 36 H 248 ${resistorZigzag(272, 36)} H 322 M 222 70 H 248 ${resistorZigzag(272, 70)} H 322 M 322 36 V 70 M 322 53 H 346`}
+              fill="none"
+              stroke={ink}
+              strokeWidth="2"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            {/* Solder nodes */}
+            <circle cx="222" cy="53" r="2.8" fill={ink} />
+            <circle cx="322" cy="53" r="2.8" fill={ink} />
+            <text x="272" y="25.5" textAnchor="middle" fill={ink} fontSize="8.8" fontFamily="var(--font-mono)" fontWeight="700">R1</text>
+            <text x="272" y="85" textAnchor="middle" fill={ink} fontSize="8.8" fontFamily="var(--font-mono)" fontWeight="700">R2</text>
+
+            {/* Hand-ruled Ohm's Law Box */}
+            <path d="M48 93 H312 V120 H48 Z" fill={accent} fillOpacity="0.14" stroke={ink} strokeWidth="1.7" />
+            <path d="M51 96 H309 V117 H51 Z" fill="none" stroke={muted} strokeWidth="0.7" />
+            <text x="180" y="110.5" textAnchor="middle" fill={ink} fontSize="11.2" fontFamily="var(--font-mono)" fontWeight="700">
+              OHM’S LAW:  I = V ÷ R_total
+            </text>
+          </g>
         </svg>
       );
 
+    /* NOTE 2B: Analog Calibration Dial Sketch with Highlighted Target Sector */
     case 'safe_current': {
       const targetA = physicsRun.fuse.targetCurrent;
       const targetText = `${targetA.toFixed(1)} A`;
-      // Map 0..12 A to -45°..+45° on gauge arc
       const angleRad = (((targetA / 12) * 90 - 45 - 90) * Math.PI) / 180;
       const tipX = 180 + Math.cos(angleRad) * 74;
       const tipY = 98 + Math.sin(angleRad) * 74;
       return (
         <svg viewBox="0 0 360 116" className="clue-diagram-svg" role="img" aria-label={`Safe target current ${targetText}`}>
-          <path d="M72 98 A108 108 0 0 1 288 98" fill="none" stroke={muted} strokeWidth="2.8" />
-          <line x1="180" y1="98" x2={tipX} y2={tipY} stroke={stroke} strokeWidth="2.8" />
-          <circle cx="180" cy="98" r="6" fill={stroke} />
-          <text x="68" y="112" fill={muted} fontSize="9.5" fontFamily="var(--font-mono)">0 A</text>
-          <text x="180" y="14" textAnchor="middle" fill={muted} fontSize="9.5" fontFamily="var(--font-mono)">6 A</text>
-          <text x="292" y="112" textAnchor="end" fill={muted} fontSize="9.5" fontFamily="var(--font-mono)">12 A</text>
-          <rect x="114" y="54" width="132" height="28" fill={accent} fillOpacity="0.2" stroke={stroke} strokeWidth="1.8" />
-          <text x="180" y="72" textAnchor="middle" fill={stroke} fontSize="12" fontFamily="var(--font-mono)" fontWeight="700">
-            TARGET: {targetText}
-          </text>
+          {sharedDefs}
+          <g filter={`url(#${inkFilterId})`}>
+            <path d="M74 96 A106 106 0 0 1 286 96" fill="none" stroke={ink} strokeWidth="2.4" />
+            <path d="M84 96 A96 96 0 0 1 276 96" fill="none" stroke={muted} strokeWidth="1" strokeDasharray="3 3" />
+            {[0, 3, 6, 9, 12].map((v) => {
+              const r = (((v / 12) * 90 - 45 - 90) * Math.PI) / 180;
+              return (
+                <line
+                  key={v}
+                  x1={180 + Math.cos(r) * 96}
+                  y1={96 + Math.sin(r) * 96}
+                  x2={180 + Math.cos(r) * 107}
+                  y2={96 + Math.sin(r) * 107}
+                  stroke={ink}
+                  strokeWidth="1.8"
+                />
+              );
+            })}
+            <line x1="180" y1="98" x2={tipX} y2={tipY} stroke={ink} strokeWidth="2.8" strokeLinecap="round" />
+            <circle cx="180" cy="98" r="5.5" fill={ink} />
+            <text x="66" y="110" fill={muted} fontSize="9.5" fontFamily="var(--font-mono)">0 A</text>
+            <text x="180" y="13" textAnchor="middle" fill={muted} fontSize="9.5" fontFamily="var(--font-mono)">6 A</text>
+            <text x="294" y="110" textAnchor="end" fill={muted} fontSize="9.5" fontFamily="var(--font-mono)">12 A</text>
+            <rect x="112" y="54" width="136" height="27" fill={accent} fillOpacity="0.2" stroke={ink} strokeWidth="1.7" />
+            <text x="180" y="71.5" textAnchor="middle" fill={ink} fontSize="12" fontFamily="var(--font-mono)" fontWeight="700">
+              TARGET: {targetText}
+            </text>
+          </g>
         </svg>
       );
     }
 
+    /* NOTE 2C (Senior): Unequal Parallel ANSI Resistor Formula */
     case 'senior_parallel':
       return (
-        <svg viewBox="0 0 360 116" className="clue-diagram-svg" role="img" aria-label="Unequal parallel resistors formula">
-          <path d="M22 48 H56 M56 26 V70 M56 26 H92 M156 26 H192 M56 70 H92 M156 70 H192 M192 26 V70 M192 48 H226" fill="none" stroke={stroke} strokeWidth="2" />
-          <rect x="92" y="14" width="64" height="24" fill="none" stroke={stroke} strokeWidth="2" />
-          <rect x="92" y="58" width="64" height="24" fill="none" stroke={stroke} strokeWidth="2" />
-          <text x="124" y="30" textAnchor="middle" fill={stroke} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="700">R1 = 6 Ω</text>
-          <text x="124" y="74" textAnchor="middle" fill={stroke} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="700">R2 = 3 Ω</text>
-          <text x="290" y="42" textAnchor="middle" fill={stroke} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700">R1 × R2</text>
-          <line x1="244" y1="50" x2="336" y2="50" stroke={stroke} strokeWidth="2" />
-          <text x="290" y="67" textAnchor="middle" fill={stroke} fontSize="11" fontFamily="var(--font-mono)" fontWeight="700">R1 + R2</text>
-          <text x="180" y="104" textAnchor="middle" fill={stroke} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="700">
-            EX: (6 × 3) ÷ (6 + 3) = 2.0 Ω
-          </text>
+        <svg viewBox="0 0 360 118" className="clue-diagram-svg" role="img" aria-label="Unequal parallel ANSI resistors formula">
+          {sharedDefs}
+          <g filter={`url(#${inkFilterId})`}>
+            <path
+              d={`M 20 48 H 56 M 56 26 V 70 M 56 26 H 96 ${resistorZigzag(120, 26)} H 184 M 56 70 H 96 ${resistorZigzag(120, 70)} H 184 M 184 26 V 70 M 184 48 H 216`}
+              fill="none"
+              stroke={ink}
+              strokeWidth="2"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+            <circle cx="56" cy="48" r="2.8" fill={ink} />
+            <circle cx="184" cy="48" r="2.8" fill={ink} />
+            <text x="120" y="15" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R1 = 6 Ω</text>
+            <text x="120" y="88" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R2 = 3 Ω</text>
+            {/* Formula fraction */}
+            <text x="288" y="40" textAnchor="middle" fill={ink} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">R1 × R2</text>
+            <line x1="242" y1="48" x2="334" y2="48" stroke={ink} strokeWidth="2" />
+            <text x="288" y="65" textAnchor="middle" fill={ink} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">R1 + R2</text>
+            <text x="180" y="108" textAnchor="middle" fill={ink} fontSize="10.2" fontFamily="var(--font-mono)" fontWeight="700">
+              EX: (6 × 3) ÷ (6 + 3) = 2.0 Ω
+            </text>
+          </g>
         </svg>
       );
 
+    /* NOTE 3A: Mechanical Torque Drafting Schematic (Fulcrum Pin, Dimension Arrows dL/dR, Force Vectors, Hatched Masses) */
     case 'torque_rule':
       return (
-        <svg viewBox="0 0 360 116" className="clue-diagram-svg" role="img" aria-label="Torque lever equilibrium diagram">
-          <line x1="34" y1="48" x2="326" y2="48" stroke={stroke} strokeWidth="3.6" />
-          <polygon points="180,50 162,86 198,86" fill="none" stroke={stroke} strokeWidth="2.2" />
-          {[-3, -2, -1, 1, 2, 3].map((n) => {
-            const nx = 180 + n * 44;
-            return (
-              <g key={n}>
-                <line x1={nx} y1="41" x2={nx} y2="55" stroke={stroke} strokeWidth="2" />
-                <text x={nx} y="34" textAnchor="middle" fill={muted} fontSize="9.5" fontFamily="var(--font-mono)">
-                  {Math.abs(n)}
-                </text>
-              </g>
-            );
-          })}
-          <rect x="74" y="56" width="36" height="22" fill={accent} fillOpacity="0.24" stroke={stroke} strokeWidth="1.8" />
-          <text x="92" y="71" textAnchor="middle" fill={stroke} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">mL</text>
-          <rect x="250" y="56" width="36" height="22" fill={accent} fillOpacity="0.24" stroke={stroke} strokeWidth="1.8" />
-          <text x="268" y="71" textAnchor="middle" fill={stroke} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">mR</text>
-          <text x="180" y="108" textAnchor="middle" fill={stroke} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="700">
-            Σ(m × d)_LEFT  =  Σ(m × d)_RIGHT
-          </text>
+        <svg viewBox="0 0 360 126" className="clue-diagram-svg" role="img" aria-label="Mechanical torque lever equilibrium drafting schematic">
+          {sharedDefs}
+          <g filter={`url(#${inkFilterId})`}>
+            {/* Dimension extension lines & double-headed arrows for d_L and d_R */}
+            <path d="M92 14 V38 M180 14 V38 M268 14 V38" stroke={muted} strokeWidth="1" strokeDasharray="2 2" />
+            <path d="M95 20 H177 M101 17 L95 20 L101 23 M171 17 L177 20 L171 23" fill="none" stroke={ink} strokeWidth="1.3" />
+            <text x="136" y="15" textAnchor="middle" fill={ink} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">d_L</text>
+            <path d="M183 20 H265 M189 17 L183 20 L189 23 M259 17 L265 20 L259 23" fill="none" stroke={ink} strokeWidth="1.3" />
+            <text x="224" y="15" textAnchor="middle" fill={ink} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">d_R</text>
+
+            {/* Forged steel lever beam with notch ticks */}
+            <rect x="34" y="41" width="292" height="8" fill={`url(#${hatchId})`} stroke={ink} strokeWidth="1.8" />
+            {[-3, -2, -1, 1, 2, 3].map((n) => {
+              const nx = 180 + n * 44;
+              return (
+                <g key={n}>
+                  <line x1={nx} y1="38" x2={nx} y2="51" stroke={ink} strokeWidth="1.8" />
+                  <text x={nx} y="34" textAnchor="middle" fill={muted} fontSize="8.8" fontFamily="var(--font-mono)">
+                    {Math.abs(n)}
+                  </text>
+                </g>
+              );
+            })}
+
+            {/* Pin-joint fulcrum triangle with ground hatching */}
+            <polygon points="180,49 164,82 196,82" fill="none" stroke={ink} strokeWidth="2" />
+            <circle cx="180" cy="45" r="4.2" fill={ink} />
+            <line x1="154" y1="82" x2="206" y2="82" stroke={ink} strokeWidth="1.8" />
+            <path d="M158 82 L153 88 M168 82 L163 88 M178 82 L173 88 M188 82 L183 88 M198 82 L193 88" stroke={muted} strokeWidth="1.2" />
+
+            {/* Left hanging cast-iron mass mL + downward gravity force vector */}
+            <line x1="92" y1="49" x2="92" y2="58" stroke={ink} strokeWidth="1.8" />
+            <circle cx="92" cy="59" r="3" fill="none" stroke={ink} strokeWidth="1.4" />
+            <path d="M77 62 H107 L111 85 H73 Z" fill={`url(#${hatchId})`} stroke={ink} strokeWidth="1.8" />
+            <text x="92" y="77.5" textAnchor="middle" fill={ink} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">mL</text>
+            <path d="M92 85 V97 M88.5 93 L92 97 L95.5 93" fill="none" stroke={ink} strokeWidth="1.6" />
+
+            {/* Right hanging cast-iron mass mR + downward gravity force vector */}
+            <line x1="268" y1="49" x2="268" y2="58" stroke={ink} strokeWidth="1.8" />
+            <circle cx="268" cy="59" r="3" fill="none" stroke={ink} strokeWidth="1.4" />
+            <path d="M253 62 H283 L287 85 H249 Z" fill={`url(#${hatchId})`} stroke={ink} strokeWidth="1.8" />
+            <text x="268" y="77.5" textAnchor="middle" fill={ink} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">mR</text>
+            <path d="M268 85 V97 M264.5 93 L268 97 L271.5 93" fill="none" stroke={ink} strokeWidth="1.6" />
+
+            {/* Equilibrium formula footer */}
+            <text x="180" y="117" textAnchor="middle" fill={ink} fontSize="10.5" fontFamily="var(--font-mono)" fontWeight="700">
+              Σ(m × d)_LEFT  =  Σ(m × d)_RIGHT
+            </text>
+          </g>
         </svg>
       );
 
+    /* NOTE 3B: Blueprint Counterweight Mass Table (Senior) / Beam Spacing Drawing (Junior) */
     case 'weight_blueprint': {
       const tbl = physicsRun.counterweight.stampTable;
       if (difficulty === 'senior') {
         return (
-          <svg viewBox="0 0 360 116" className="clue-diagram-svg" role="img" aria-label="Stamped weight mass conversion table">
-            <rect x="14" y="10" width="332" height="96" fill="none" stroke={stroke} strokeWidth="1.8" />
-            <line x1="14" y1="38" x2="346" y2="38" stroke={stroke} strokeWidth="1.4" />
+          <svg viewBox="0 0 360 116" className="clue-diagram-svg" role="img" aria-label="Stamped weight mass conversion blueprint table">
+            {sharedDefs}
+            <rect x="14" y="10" width="332" height="96" fill="none" stroke={ink} strokeWidth="1.8" />
+            <rect x="17" y="13" width="326" height="90" fill="none" stroke={muted} strokeWidth="0.7" />
+            <line x1="14" y1="38" x2="346" y2="38" stroke={ink} strokeWidth="1.4" />
             <line x1="125" y1="10" x2="125" y2="106" stroke={muted} strokeWidth="1.2" />
             <line x1="235" y1="10" x2="235" y2="106" stroke={muted} strokeWidth="1.2" />
-            <text x="70" y="29" textAnchor="middle" fill={stroke} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">MK-I</text>
-            <text x="180" y="29" textAnchor="middle" fill={stroke} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">MK-II</text>
-            <text x="290" y="29" textAnchor="middle" fill={stroke} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">MK-III</text>
-            <text x="70" y="75" textAnchor="middle" fill={stroke} fontSize="18" fontFamily="var(--font-mono)" fontWeight="700">
+            <text x="70" y="29" textAnchor="middle" fill={ink} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">MK-I</text>
+            <text x="180" y="29" textAnchor="middle" fill={ink} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">MK-II</text>
+            <text x="290" y="29" textAnchor="middle" fill={ink} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">MK-III</text>
+            <text x="70" y="74" textAnchor="middle" fill={ink} fontSize="18" fontFamily="var(--font-mono)" fontWeight="700">
               {tbl['MK-I']} kg
             </text>
-            <text x="180" y="75" textAnchor="middle" fill={stroke} fontSize="18" fontFamily="var(--font-mono)" fontWeight="700">
+            <text x="180" y="74" textAnchor="middle" fill={ink} fontSize="18" fontFamily="var(--font-mono)" fontWeight="700">
               {tbl['MK-II']} kg
             </text>
-            <text x="290" y="75" textAnchor="middle" fill={stroke} fontSize="18" fontFamily="var(--font-mono)" fontWeight="700">
+            <text x="290" y="74" textAnchor="middle" fill={ink} fontSize="18" fontFamily="var(--font-mono)" fontWeight="700">
               {tbl['MK-III']} kg
             </text>
-            <text x="180" y="98" textAnchor="middle" fill={muted} fontSize="8.5" fontFamily="var(--font-mono)">
-              SECTOR B4-01 STAMPED COUNTERWEIGHT TABLE
+            <text x="180" y="97" textAnchor="middle" fill={muted} fontSize="8.2" fontFamily="var(--font-mono)" letterSpacing="0.06em">
+              SECTOR B4-01 STAMPED COUNTERWEIGHT SPECIFICATION
             </text>
           </svg>
         );
       }
       return (
         <svg viewBox="0 0 360 112" className="clue-diagram-svg" role="img" aria-label="Airlock counterweight notch spacing schematic">
-          <line x1="28" y1="48" x2="332" y2="48" stroke={stroke} strokeWidth="3" />
-          <polygon points="180,50 164,82 196,82" fill="none" stroke={stroke} strokeWidth="2" />
-          {[-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6].map((n) => {
-            const x = 180 + n * 23;
-            return (
-              <g key={n}>
-                <line x1={x} y1="42" x2={x} y2="54" stroke={stroke} strokeWidth="1.6" />
-                <text x={x} y="35" textAnchor="middle" fill={muted} fontSize="8.5" fontFamily="var(--font-mono)">
-                  {Math.abs(n)}
-                </text>
-              </g>
-            );
-          })}
-          <text x="180" y="102" textAnchor="middle" fill={stroke} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">
-            CENTER ALIGNMENT NEEDLE AT 0 TO RELEASE BOLT
-          </text>
+          {sharedDefs}
+          <g filter={`url(#${inkFilterId})`}>
+            <rect x="28" y="44" width="304" height="7" fill={`url(#${hatchId})`} stroke={ink} strokeWidth="1.8" />
+            <polygon points="180,51 164,82 196,82" fill="none" stroke={ink} strokeWidth="2" />
+            <circle cx="180" cy="47.5" r="3.8" fill={ink} />
+            {[-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6].map((n) => {
+              const x = 180 + n * 23;
+              return (
+                <g key={n}>
+                  <line x1={x} y1="41" x2={x} y2="54" stroke={ink} strokeWidth="1.6" />
+                  <text x={x} y="34" textAnchor="middle" fill={muted} fontSize="8.5" fontFamily="var(--font-mono)">
+                    {Math.abs(n)}
+                  </text>
+                </g>
+              );
+            })}
+            <text x="180" y="102" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">
+              CENTER ALIGNMENT PIN AT 0 TO RELEASE BOLT
+            </text>
+          </g>
         </svg>
       );
     }

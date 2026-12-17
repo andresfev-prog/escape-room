@@ -148,19 +148,27 @@ export interface ThreatBalanceConfig {
 export interface IntroBeatConfig {
   id: string;
   durationMs: number;
-  sceneKey: 'lobby' | 'startingRoom';
+  sceneKey: 'lobby' | 'startingRoom' | 'custom';
+  /** Optional dedicated 16:9 scene pair (e.g. intro_01..intro_03) */
+  scene?: SceneAssetPair;
+  /** Optional post-impact scene revealed after mid-beat doorSlamMs (e.g. sealed room1_airlock) */
+  afterSlamSceneKey?: 'startingRoom';
   zoomFrom: number;
   zoomTo: number;
   zoomFocus: [number, number];
   captionHorror: string;
   captionSoft: string;
-  showEnemyInHorror?: boolean;
+  cameraBob?: boolean;
   doorSlamImpact?: boolean;
+  /** Milliseconds into this beat when the blast door slams shut and lights black out */
+  doorSlamAtMs?: number;
 }
 
 export interface IntroSequenceConfig {
   skipUnlockMs: number;
   beats: IntroBeatConfig[];
+  /** Optional shorter, enemy-free sequence used when Intensity === 'soft' */
+  softBeats?: IntroBeatConfig[];
 }
 
 export interface CaseManifest {

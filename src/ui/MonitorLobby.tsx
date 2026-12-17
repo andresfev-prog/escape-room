@@ -60,7 +60,6 @@ export function MonitorLobby() {
     audioEngine.unlock();
     audioEngine.setMuted(audioMuted);
     audioEngine.play('switch_heavy');
-    audioEngine.startAmbient();
     startRun();
   };
 
@@ -84,7 +83,7 @@ export function MonitorLobby() {
 
   return (
     <div className="title-lobby-root">
-      {/* Live atmospheric 3D corridor backdrop */}
+      {/* Live atmospheric 3D corridor backdrop (reframed upward so floor flashlight stays proportional) */}
       <div className="lobby-backdrop" aria-hidden="true">
         <WebGL2AnaglyphCanvas
           scene={activeCase.lobbyScene}
@@ -95,6 +94,8 @@ export function MonitorLobby() {
           ambientLevel={0.36}
           lightRadius={0.72}
           dustAmount={0.78}
+          zoom={1.18}
+          zoomFocus={[0.5, 0.24]}
           pannable={false}
           interactiveLight={true}
         />

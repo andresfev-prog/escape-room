@@ -997,6 +997,31 @@ dialog.setup-modal-dialog[open] {
   transition: transform 360ms cubic-bezier(0.22, 1.24, 0.36, 1);
 }
 
+.cw-weight-swing {
+  animation: cwWeightPendulum 740ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+@keyframes cwWeightPendulum {
+  0% {
+    transform: rotate(0deg);
+  }
+  18% {
+    transform: rotate(7.5deg);
+  }
+  42% {
+    transform: rotate(-4.2deg);
+  }
+  68% {
+    transform: rotate(2deg);
+  }
+  86% {
+    transform: rotate(-0.8deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
 .machine-svg-overlay.is-shaking {
   animation: boltClangShake 360ms ease-in-out;
 }
@@ -1508,42 +1533,6 @@ dialog.setup-modal-dialog[open] {
   background: rgba(54, 61, 69, 0.92);
 }
 
-.intro-doorway-enemy {
-  position: absolute;
-  left: 45.7%;
-  top: 34.4%;
-  width: 6.5%;
-  height: 28.4%;
-  overflow: hidden;
-  transform-origin: 48.5% 44%;
-  pointer-events: none;
-  z-index: 4;
-  opacity: 0.48;
-  filter: brightness(0.52) contrast(1.14) blur(0.6px);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 70%, transparent 100%);
-  animation: introEnemyBreathe 2.8s ease-in-out infinite;
-}
-
-.intro-doorway-enemy img {
-  display: block;
-  width: 145%;
-  height: 112%;
-  margin-left: -22%;
-  object-fit: cover;
-  object-position: top center;
-}
-
-@keyframes introEnemyBreathe {
-  0%,
-  100% {
-    opacity: 0.38;
-  }
-  50% {
-    opacity: 0.56;
-  }
-}
-
 .intro-caption-dock {
   position: fixed;
   left: 0;
@@ -1601,7 +1590,7 @@ dialog.setup-modal-dialog[open] {
   pointer-events: none;
 }
 
-/* ==================== ThreatDirector: Window Stalking, Warning, Passing, Jumpscare, Recovery ==================== */
+/* ==================== ThreatDirector: Human-Scale Window Stalking, Warning, Passing, Jumpscare, Recovery ==================== */
 .window-stalk-clip {
   position: absolute;
   overflow: hidden;
@@ -1610,28 +1599,62 @@ dialog.setup-modal-dialog[open] {
   border-radius: 2px;
 }
 
+/* Anchors the silhouetted figure at realistic human distance (~50% window height) behind frosted glass */
+.window-stalk-figure {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 52%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: 50% 85%;
+  transition:
+    transform 920ms cubic-bezier(0.35, 0.05, 0.55, 0.95),
+    opacity 880ms ease-in;
+  opacity: 1;
+}
+
 .window-stalk-img {
   display: block;
-  width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top center;
-  opacity: 0.42;
-  filter: blur(0.8px) brightness(0.68) contrast(1.08);
+  width: auto;
+  max-width: 78%;
+  object-fit: contain;
+  object-position: bottom center;
+  opacity: 0.44;
+  filter: blur(1.05px) brightness(0.56) contrast(1.08);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 78%, rgba(0, 0, 0, 0.35) 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 78%, rgba(0, 0, 0, 0.35) 100%);
   transition:
-    transform 560ms ease,
-    opacity 540ms ease,
-    filter 320ms ease;
+    opacity 450ms ease,
+    filter 420ms ease;
+  animation: windowStalkBreathe 3.2s ease-in-out infinite;
+}
+
+@keyframes windowStalkBreathe {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.015);
+  }
 }
 
 .window-stalk-clip.is-illuminated .window-stalk-img {
   opacity: 0.62;
-  filter: blur(0.35px) brightness(0.92) contrast(1.16);
+  filter: blur(0.65px) brightness(0.8) contrast(1.14);
 }
 
-.window-stalk-clip.is-vanishing .window-stalk-img {
+.window-stalk-clip.is-retreating .window-stalk-figure {
   opacity: 0;
-  filter: blur(2px) brightness(0.4);
+}
+
+.window-stalk-clip.is-retreating .window-stalk-img {
+  opacity: 0;
+  filter: blur(2.6px) brightness(0.28);
 }
 
 .hud-btn.is-urgent-action {
@@ -1680,7 +1703,7 @@ dialog.setup-modal-dialog[open] {
   position: fixed;
   inset: 0;
   z-index: 16;
-  background: rgba(4, 6, 8, 0.7);
+  background: rgba(4, 6, 8, 0.72);
   pointer-events: none;
   overflow: hidden;
   display: flex;
@@ -1688,31 +1711,15 @@ dialog.setup-modal-dialog[open] {
   justify-content: center;
 }
 
+/* Driven at 60 FPS by ThreatOverlays RAF: full viewport traversal + rhythmic heavy-step vertical bob */
 .threat-passing-shadow {
-  width: 118%;
-  height: 106%;
-  object-fit: cover;
+  height: 102%;
+  width: auto;
+  max-width: none;
+  object-fit: contain;
   opacity: 0;
-  filter: brightness(0.84) contrast(1.12);
-  animation: threatShadowSweep 2.9s cubic-bezier(0.32, 0.04, 0.28, 0.98) forwards;
-}
-
-@keyframes threatShadowSweep {
-  0% {
-    opacity: 0;
-    transform: translate3d(-18%, 0, 0) scale(1.04);
-  }
-  20% {
-    opacity: 0.78;
-  }
-  72% {
-    opacity: 0.84;
-    transform: translate3d(6%, 0, 0) scale(1.09);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(20%, 0, 0) scale(1.06);
-  }
+  will-change: transform, opacity;
+  filter: brightness(0.76) contrast(1.16);
 }
 
 .threat-jumpscare-overlay {

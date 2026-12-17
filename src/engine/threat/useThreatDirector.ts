@@ -5,7 +5,7 @@ import { preloadSceneTexturePair } from '../renderer/proceduralScenes';
 import { audioEngine } from '../audio/OfflineAudioEngine';
 
 const WARNING_WINDOW_MS = 4000;
-const PASSING_DURATION_MS = 2900;
+const PASSING_DURATION_MS = 3050;
 const MIN_PASS_GAP_SEC = 70;
 
 export interface ThreatDirectorApi {
@@ -15,6 +15,8 @@ export interface ThreatDirectorApi {
   warningShake: number;
   /** Urgent 1-line warning banner overriding bottom context strip */
   threatStripMessage: string | null;
+  /** Current passing shadow sweep direction (+1 left->right, -1 right->left) */
+  passDirection: 1 | -1;
   /** Manually trigger window stalk (available in ?debug=qa mode) */
   qaTriggerStalk: () => void;
   /** Manually trigger Kill Your Flashlight event (available in ?debug=qa mode) */
@@ -54,11 +56,13 @@ export function useThreatDirector(
   const [flickerOverride, setFlickerOverride] = useState<number | undefined>(undefined);
   const [warningShake, setWarningShake] = useState(0);
   const [threatStripMessage, setThreatStripMessage] = useState<string | null>(null);
+  const [passDirection, setPassDirection] = useState<1 | -1>(1);
 
   const lastEventElapsedRef = useRef<number>(-999);
   const warningTimerRef = useRef<number | null>(null);
   const passingTimerRef = useRef<number | null>(null);
   const flickerRafRef = useRef<number | null>(null);
+  const nextPassDirRef = useRef<1 | -1>(1);
   const flashlightRef = useRef(flashlightOn);
   flashlightRef.current = flashlightOn;
 
@@ -115,9 +119,12 @@ export function useThreatDirector(
     clearTimers();
     setFlickerOverride(undefined);
     setWarningShake(0);
+    const dir = nextPassDirRef.current;
+    nextPassDirRef.current = dir === 1 ? -1 : 1;
+    setPassDirection(dir);
     setThreatPhase('passing');
     setThreatStripMessage('HOLD STILL IN THE DARK — DO NOT TURN ON LIGHT...');
-    audioEngine.play('threat_pass');
+    audioEngine.play('threat_pass', dir);
 
     passingTimerRef.current = window.setTimeout(() => {
       if (useGameStore.getState().threatPhase !== 'passing') return;
@@ -309,6 +316,7 @@ export function useThreatDirector(
     flickerOverride,
     warningShake,
     threatStripMessage,
+    passDirection,
     qaTriggerStalk,
     qaTriggerFlashlightWarning,
   };

@@ -71,7 +71,7 @@ export function BreakerPanelView({
 
     if (faultClosed) {
       setSparkBayId(faultClosed.id);
-      audioEngine.play('spark_short');
+      audioEngine.play('spark_long');
       onNoise('breaker_short', 0.30);
       const reason =
         faultClosed.role === 'trap'
