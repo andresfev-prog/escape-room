@@ -16,7 +16,7 @@ import { audioEngine } from '../engine/audio/OfflineAudioEngine';
 import { TopDiegeticBar } from './TopDiegeticBar';
 import { MachineCloseupView } from './MachineCloseupView';
 import { EndingEscapeOverlay } from './EndingEscapeOverlay';
-import { LockdownTimeoutOverlay } from './LockdownTimeoutOverlay';
+import { DefeatSequenceOverlay } from './DefeatSequenceOverlay';
 import { useFullscreen } from './useFullscreen';
 import type { RemovableWeightSpec } from '../cases/physics-blackout/rngGenerator';
 
@@ -52,7 +52,7 @@ export function ExploreStage() {
     threatPhase,
     stalkRoomId,
     escaped,
-    timedOut,
+    defeatCause,
     tickSecond,
     enterRoom,
     openCloseup,
@@ -63,9 +63,7 @@ export function ExploreStage() {
     closeFieldNotes,
     selectNote,
     toggleReadableNotesMode,
-    setThreatPhase,
     setStalkRoomId,
-    completeCheckpointRecovery,
     setRemainingSec,
     markPuzzleSolved,
     getCooldownRemainingSec,
@@ -109,11 +107,12 @@ export function ExploreStage() {
     passDirection,
     qaTriggerStalk,
     qaTriggerFlashlightWarning,
+    qaTriggerCaught,
   } = useThreatDirector(activeCase, showBriefMessage);
 
-  // Start subtle subterranean room tone strictly during active exploration; silence immediately on Escape/Timeout/Lobby
+  // Start subtle subterranean room tone strictly during active exploration; silence immediately on Escape/Defeat/Lobby
   useEffect(() => {
-    if (escaped || timedOut) {
+    if (escaped || defeatCause !== null) {
       audioEngine.stopAmbient();
       audioEngine.stopThreatCues();
       return;
@@ -124,7 +123,7 @@ export function ExploreStage() {
       audioEngine.stopAmbient();
       audioEngine.stopThreatCues();
     };
-  }, [escaped, timedOut]);
+  }, [escaped, defeatCause]);
 
   // Silent background preload of ALL 3 machine close-ups (RGB + depth) as soon as the run starts in room1_airlock
   // Prevents any brief black flash behind SVG controls when inspecting a machine for the first time
@@ -134,7 +133,7 @@ export function ExploreStage() {
     }
   }, [activeCase]);
 
-  // 10:00 countdown clock tick (pauses on PortraitGuard, Escaped, Timeout)
+  // 10:00 countdown clock tick (pauses on PortraitGuard, Escaped, Defeat)
   useEffect(() => {
     const id = window.setInterval(() => tickSecond(), 1000);
     return () => window.clearInterval(id);
@@ -156,7 +155,7 @@ export function ExploreStage() {
       fieldNotesOpen ||
       transitioning ||
       escaped ||
-      timedOut ||
+      defeatCause !== null ||
       threatPhase !== 'calm'
     ) {
       setIsIdle(false);
@@ -172,7 +171,7 @@ export function ExploreStage() {
         window.clearTimeout(idleTimerRef.current);
       }
     };
-  }, [currentRoomId, activeCloseup, fieldNotesOpen, transitioning, escaped, timedOut, threatPhase, markActive]);
+  }, [currentRoomId, activeCloseup, fieldNotesOpen, transitioning, escaped, defeatCause, threatPhase, markActive]);
 
   useEffect(() => {
     return () => {
@@ -201,7 +200,7 @@ export function ExploreStage() {
   const transitionToRoom = useCallback(
     (targetRoomId: string, arrivalPan?: number) => {
       if (transitioning || targetRoomId === currentRoomId) return;
-      if (threatPhase === 'passing' || threatPhase === 'jumpscare' || threatPhase === 'recovering') {
+      if (threatPhase === 'passing') {
         return;
       }
       audioEngine.unlock();
@@ -227,7 +226,7 @@ export function ExploreStage() {
 
   const handleHotspotActivate = useCallback(
     (hs: RoomHotspot) => {
-      if (threatPhase === 'passing' || threatPhase === 'jumpscare' || threatPhase === 'recovering') {
+      if (threatPhase === 'passing') {
         return;
       }
       markActive();
@@ -255,7 +254,7 @@ export function ExploreStage() {
 
   const handleCollectWeight = useCallback(
     (weight: RemovableWeightSpec) => {
-      if (threatPhase === 'passing' || threatPhase === 'jumpscare' || threatPhase === 'recovering') {
+      if (threatPhase === 'passing') {
         return;
       }
       markActive();
@@ -306,14 +305,6 @@ export function ExploreStage() {
     setLightSceneUv({ u, v });
   }, []);
 
-  const handleJumpscareDone = useCallback(() => {
-    setThreatPhase('recovering');
-  }, [setThreatPhase]);
-
-  const handleRecoveryDone = useCallback(() => {
-    completeCheckpointRecovery();
-  }, [completeCheckpointRecovery]);
-
   if (!currentRoom) return null;
 
   // Fullscreen Escape Finale overrides active gameplay cleanly
@@ -321,9 +312,9 @@ export function ExploreStage() {
     return <EndingEscapeOverlay activeCase={activeCase} />;
   }
 
-  // Fullscreen 00:00 Lockdown Timeout overrides any active room, close-up, or notes
-  if (timedOut) {
-    return <LockdownTimeoutOverlay activeCase={activeCase} />;
+  // Unified Defeat / Death sequence (00:00 timeout or entity catch) overrides any active view
+  if (defeatCause !== null) {
+    return <DefeatSequenceOverlay activeCase={activeCase} cause={defeatCause} />;
   }
 
   const lampColor = toDuboisOverlayColor(DIEGETIC_PALETTE.amberMuted, anaglyphEnabled);
@@ -480,17 +471,12 @@ export function ExploreStage() {
         onClose={closeFieldNotes}
       />
 
-      {/* Active Horror Mode Threat Overlays (Passing Shadow, 2-Frame 3D Jumpscare, Checkpoint Recovery) */}
+      {/* Active Horror Mode Passing Shadow Overlay (Jumpscare & Game Over handled in DefeatSequenceOverlay) */}
       {intensity === 'horror' && (
         <ThreatOverlays
           activeCase={activeCase}
           threatPhase={threatPhase}
-          difficulty={difficulty}
-          anaglyphEnabled={anaglyphEnabled}
-          stereoScale={stereoScale}
           passDirection={passDirection}
-          onJumpscareDone={handleJumpscareDone}
-          onRecoveryDone={handleRecoveryDone}
         />
       )}
 
@@ -503,6 +489,9 @@ export function ExploreStage() {
           </button>
           <button type="button" data-qa-btn="warn" onClick={qaTriggerFlashlightWarning}>
             WARN
+          </button>
+          <button type="button" data-qa-btn="caught" onClick={qaTriggerCaught}>
+            CAUGHT
           </button>
           <button
             type="button"

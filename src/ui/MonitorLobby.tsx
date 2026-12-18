@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { CASE_REGISTRY, getCaseById } from '../cases';
 import type { SceneAssetPair } from '../cases/types';
 import { useGameStore } from '../engine/state/gameStore';
@@ -28,6 +28,7 @@ export function MonitorLobby() {
     stereoScale,
     runSeed,
     audioMuted,
+    setupModalOpen: setupOpen,
     debugCoords,
     setSelectedCase,
     setDifficulty,
@@ -35,11 +36,11 @@ export function MonitorLobby() {
     toggleAnaglyph,
     setStereoScale,
     toggleAudioMuted,
+    setSetupModalOpen: setSetupOpen,
     startRun,
   } = useGameStore();
 
   const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
-  const [setupOpen, setSetupOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const pressedOutsideRef = useRef(false);
 
@@ -52,7 +53,7 @@ export function MonitorLobby() {
     audioEngine.stopThreatCues();
   }, []);
 
-  // Sync native <dialog> modal state cleanly (Esc / light-dismiss safe)
+  // Sync native <dialog> modal state cleanly (Esc / Android Back / light-dismiss safe)
   useEffect(() => {
     const dlg = dialogRef.current;
     if (!dlg) return;

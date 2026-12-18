@@ -26,15 +26,18 @@ export interface ThreatDirectorApi {
   qaTriggerStalk: () => void;
   /** Manually trigger Kill Your Flashlight event (available in ?debug=qa mode) */
   qaTriggerFlashlightWarning: () => void;
+  /** Manually trigger entity catch Game Over (available in ?debug=qa mode) */
+  qaTriggerCaught: () => void;
 }
 
 /**
  * Coordinates Horror Mode vs. Soft Mode threat escalation:
- * - Soft Mode: ZERO enemy spawns, ZERO jumpscares, ZERO time penalties.
+ * - Soft Mode: ZERO enemy spawns, ZERO jumpscares, ZERO fatal catches.
  * - Horror Mode: Human-scale window stalking in Gen Bay & Archive Office, paced 2-3
  *   "KILL YOUR FLASHLIGHT" survival encounters per 10:00 run (115-135s cooldown after
- *   every successful evasion, 90s cooldown after jumpscare recovery, NEVER during Field Notes
- *   + 4s post-close grace window, full 3.8s approaching audio crescendo before passing).
+ *   every successful evasion, NEVER during Field Notes + 4s post-close grace window,
+ *   full 3.8s approaching audio crescendo before passing). Failing flashlight evasion
+ *   triggers the unified fatal blackout -> 3D jumpscare -> SIGNAL LOST Game Over sequence.
  */
 export function useThreatDirector(
   activeCase: CaseManifest,
@@ -51,11 +54,12 @@ export function useThreatDirector(
     remainingSec,
     portraitPaused,
     escaped,
-    timedOut,
+    defeatCause,
     threatPhase,
     setThreatPhase,
     setStalkRoomId,
     setEncounterCooldown,
+    triggerDefeat,
     isAttackOnCooldown,
     resetNoiseMeter,
     toggleFlashlight,
@@ -74,6 +78,8 @@ export function useThreatDirector(
   const notesClosedAtMsRef = useRef<number>(0);
   const flashlightRef = useRef(flashlightOn);
   flashlightRef.current = flashlightOn;
+
+  const isEnded = escaped || defeatCause !== null;
 
   // Track exact moment Field Notes closes to enforce mandatory 4s post-reading grace period
   useEffect(() => {
@@ -116,10 +122,9 @@ export function useThreatDirector(
 
   // Keyboard shortcut 'F' to toggle flashlight rapidly during survival events
   useEffect(() => {
-    if (screen !== 'explore' || escaped || timedOut) return;
+    if (screen !== 'explore' || isEnded) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'f' || e.key === 'F') {
-        if (threatPhase === 'jumpscare' || threatPhase === 'recovering') return;
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         e.preventDefault();
@@ -130,7 +135,7 @@ export function useThreatDirector(
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [screen, escaped, timedOut, threatPhase, toggleFlashlight]);
+  }, [screen, isEnded, toggleFlashlight]);
 
   const startPassingPhase = useCallback(() => {
     clearTimers();
@@ -144,7 +149,8 @@ export function useThreatDirector(
     audioEngine.play('threat_pass', dir);
 
     passingTimerRef.current = window.setTimeout(() => {
-      if (useGameStore.getState().threatPhase !== 'passing') return;
+      const st = useGameStore.getState();
+      if (st.threatPhase !== 'passing' || st.defeatCause !== null || st.escaped) return;
       setThreatPhase('calm');
       setThreatStripMessage(null);
       resetNoiseMeter();
@@ -160,7 +166,7 @@ export function useThreatDirector(
   const beginFlashlightWarning = useCallback(
     (bypassCooldown = false) => {
       const st = useGameStore.getState();
-      if (st.intensity !== 'horror' || st.screen !== 'explore' || st.escaped || st.timedOut) {
+      if (st.intensity !== 'horror' || st.screen !== 'explore' || st.escaped || st.defeatCause !== null) {
         return;
       }
       if (st.threatPhase !== 'calm' && st.threatPhase !== 'stalking') return;
@@ -199,27 +205,28 @@ export function useThreatDirector(
 
       // End of full 3.8s approach buildup:
       // - Flashlight OFF -> enemy sweeps harmlessly past in darkness (`passing`)
-      // - Flashlight ON  -> instant 3D Stereoscopic Jumpscare!
+      // - Flashlight ON  -> fatal blackout -> 3D Stereoscopic Jumpscare -> SIGNAL LOST Game Over!
       warningTimerRef.current = window.setTimeout(() => {
-        if (useGameStore.getState().threatPhase !== 'warning') return;
+        const cur = useGameStore.getState();
+        if (cur.threatPhase !== 'warning' || cur.defeatCause !== null || cur.escaped) return;
         if (flashlightRef.current) {
           clearTimers();
           setFlickerOverride(undefined);
           setWarningShake(0);
           setThreatStripMessage(null);
-          setThreatPhase('jumpscare');
+          triggerDefeat('caught');
         } else {
           startPassingPhase();
         }
       }, WARNING_WINDOW_MS);
     },
-    [clearTimers, setStalkRoomId, setThreatPhase, startPassingPhase]
+    [clearTimers, setStalkRoomId, setThreatPhase, startPassingPhase, triggerDefeat]
   );
 
-  // React to flashlight toggles during `warning` (update tension strip while preserving full 3.8s buildup)
-  // and during `passing` (turning light BACK ON while entity is right in front -> Jumpscare!)
+  // React to flashlight toggles during `warning` (preserve full 3.8s buildup)
+  // and during `passing` (turning light BACK ON while entity is right in front -> fatal catch!)
   useEffect(() => {
-    if (intensity !== 'horror') return;
+    if (intensity !== 'horror' || isEnded) return;
 
     if (threatPhase === 'warning') {
       setThreatStripMessage(
@@ -230,24 +237,24 @@ export function useThreatDirector(
     } else if (threatPhase === 'passing' && flashlightOn) {
       clearTimers();
       setThreatStripMessage(null);
-      setThreatPhase('jumpscare');
+      triggerDefeat('caught');
     }
-  }, [intensity, threatPhase, flashlightOn, clearTimers, setThreatPhase]);
+  }, [intensity, isEnded, threatPhase, flashlightOn, clearTimers, triggerDefeat]);
 
   // Clean up flicker/messages whenever leaving warning/passing or game ends
   useEffect(() => {
-    if (threatPhase === 'calm' || threatPhase === 'stalking' || escaped || timedOut) {
+    if (threatPhase === 'calm' || threatPhase === 'stalking' || isEnded) {
       if (threatPhase !== 'passing') {
         setThreatStripMessage(null);
       }
       setFlickerOverride(undefined);
       setWarningShake(0);
     }
-    if (escaped || timedOut || screen !== 'explore') {
+    if (isEnded || screen !== 'explore') {
       clearTimers();
       setThreatStripMessage(null);
     }
-  }, [threatPhase, escaped, timedOut, screen, clearTimers]);
+  }, [threatPhase, isEnded, screen, clearTimers]);
 
   useEffect(() => clearTimers, [clearTimers]);
 
@@ -256,8 +263,7 @@ export function useThreatDirector(
     if (
       screen !== 'explore' ||
       intensity !== 'horror' ||
-      escaped ||
-      timedOut ||
+      isEnded ||
       fieldNotesOpen ||
       activeCloseupId !== null ||
       threatPhase !== 'calm'
@@ -295,8 +301,7 @@ export function useThreatDirector(
       intensity !== 'horror' ||
       portraitPaused ||
       fieldNotesOpen ||
-      escaped ||
-      timedOut ||
+      isEnded ||
       threatPhase !== 'calm'
     ) {
       return;
@@ -322,8 +327,7 @@ export function useThreatDirector(
     intensity,
     portraitPaused,
     fieldNotesOpen,
-    escaped,
-    timedOut,
+    isEnded,
     threatPhase,
     noiseMeter,
     remainingSec,
@@ -348,6 +352,13 @@ export function useThreatDirector(
     beginFlashlightWarning(false);
   }, [beginFlashlightWarning]);
 
+  const qaTriggerCaught = useCallback(() => {
+    if (useGameStore.getState().intensity !== 'horror') return;
+    clearTimers();
+    setThreatStripMessage(null);
+    triggerDefeat('caught');
+  }, [clearTimers, triggerDefeat]);
+
   return {
     flickerOverride,
     warningShake,
@@ -355,5 +366,6 @@ export function useThreatDirector(
     passDirection,
     qaTriggerStalk,
     qaTriggerFlashlightWarning,
+    qaTriggerCaught,
   };
 }

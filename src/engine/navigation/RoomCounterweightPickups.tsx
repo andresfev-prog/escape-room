@@ -17,10 +17,10 @@ interface RoomCounterweightPickupsProps {
 /**
  * Renders uncollected physical cast-iron counterweights directly onto calibrated real
  * surfaces inside the 21:9 room scene (.scene-projected-layer).
- * - Dubois 3D anaglyph safe (desaturated iron/bone/amber palette via toDuboisOverlayColor)
- * - Reacts dynamically to flashlight proximity with a warm metallic glint slightly
- *   brighter than paper note glints so players spot weights naturally while exploring.
- * - Immediately disappears from the room once collected and persists across Checkpoint Recovery.
+ * - Dubois 3D anaglyph safe (desaturated dark iron/bone/amber palette via toDuboisOverlayColor)
+ * - Visually scaled (~52% of hit box) to realistic cast-iron proportion beside turbine, stool & desk,
+ *   while preserving a generous >= 48x48 px invisible touch target for mobile/tablet play.
+ * - Dark weathered metallic finish + grounded elliptical contact shadow; flashlight-reactive warm glint guides the eye.
  */
 export function RoomCounterweightPickups({
   weights,
@@ -52,7 +52,7 @@ export function RoomCounterweightPickups({
       {visibleWeights.map((w, idx) => {
         const loc = w.worldLocation!;
         const cx = loc.x + loc.w * 0.5;
-        const cy = loc.y + loc.h * 0.5;
+        const cy = loc.y + loc.h * 0.72;
         const dx = (cx - lightSceneU) * 2.1; // aspect-weighted for 21:9 panoramic scene
         const dy = cy - lightSceneV;
         const dist = Math.hypot(dx, dy);
@@ -60,7 +60,8 @@ export function RoomCounterweightPickups({
 
         const delaySec = ((idx + 1) * 0.95) % 3.8;
         const durationSec = 3.6 + (idx % 2) * 0.55;
-        const bodyBrightness = flashlightOn ? 0.58 + litBoost * 0.58 : 0.24;
+        // Darker bunker gloom integration when ambient, brightening naturally when flashlight beam sweeps over
+        const bodyBrightness = flashlightOn ? 0.42 + litBoost * 0.62 : 0.16;
 
         return (
           <button
@@ -89,103 +90,105 @@ export function RoomCounterweightPickups({
             }}
           >
             <svg
-              viewBox="0 0 64 82"
+              viewBox="0 0 68 86"
               className="room-weight-svg"
               aria-hidden="true"
             >
               <defs>
                 <linearGradient id={`rwIron-${w.id}`} x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#1d2126" />
-                  <stop offset="26%" stopColor="#4c545c" />
-                  <stop offset="54%" stopColor="#32383e" />
-                  <stop offset="84%" stopColor="#1b2024" />
-                  <stop offset="100%" stopColor="#111418" />
+                  <stop offset="0%" stopColor="#121518" />
+                  <stop offset="25%" stopColor="#353c43" />
+                  <stop offset="52%" stopColor="#23282d" />
+                  <stop offset="84%" stopColor="#14181c" />
+                  <stop offset="100%" stopColor="#0b0d10" />
                 </linearGradient>
                 <linearGradient id={`rwRing-${w.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor={colBone} />
-                  <stop offset="50%" stopColor={colSteel} />
-                  <stop offset="100%" stopColor="#2b3036" />
+                  <stop offset="48%" stopColor={colSteel} />
+                  <stop offset="100%" stopColor="#20252a" />
                 </linearGradient>
                 <radialGradient id={`rwShadow-${w.id}`} cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#040507" stopOpacity="0.92" />
-                  <stop offset="68%" stopColor="#040507" stopOpacity="0.58" />
-                  <stop offset="100%" stopColor="#040507" stopOpacity="0" />
+                  <stop offset="0%" stopColor="#020304" stopOpacity="0.96" />
+                  <stop offset="58%" stopColor="#030406" stopOpacity="0.68" />
+                  <stop offset="100%" stopColor="#030406" stopOpacity="0" />
                 </radialGradient>
               </defs>
 
-              {/* Soft grounded ambient-occlusion contact shadow on concrete/metal surface */}
-              <ellipse cx="32" cy="73" rx="28" ry="7.2" fill={`url(#rwShadow-${w.id})`} />
+              {/* Soft wide ambient-occlusion elliptical floor shadow + tight contact core under base */}
+              <ellipse cx="34" cy="76.5" rx="32" ry="8.5" fill={`url(#rwShadow-${w.id})`} />
+              <ellipse cx="34" cy="74.5" rx="24" ry="3.8" fill="#020304" fillOpacity="0.92" />
 
               {/* Forged top lifting ring & collar */}
               <circle
-                cx="32"
-                cy="15"
-                r="6.5"
+                cx="34"
+                cy="16"
+                r="6.2"
                 fill="none"
                 stroke={`url(#rwRing-${w.id})`}
-                strokeWidth="3.2"
+                strokeWidth="3.1"
               />
               <rect
-                x="22"
-                y="20.5"
+                x="24"
+                y="21.5"
                 width="20"
                 height="5.5"
                 rx="1.5"
-                fill="#24292e"
-                stroke="#646d75"
+                fill="#1a1e23"
+                stroke="#4f575f"
                 strokeWidth="1"
               />
 
               {/* Tapered cast-iron body matching CounterweightLockView silhouette */}
               <path
-                d="M 13 26 L 51 26 L 57 64 L 59 70 L 5 70 L 7 64 Z"
+                d="M 15 27 L 53 27 L 59 66 L 61 72 L 7 72 L 9 66 Z"
                 fill={`url(#rwIron-${w.id})`}
-                stroke="#6b747d"
-                strokeWidth="1.4"
+                stroke="#4d555e"
+                strokeWidth="1.35"
               />
 
-              {/* Top specular metallic shoulder highlight */}
+              {/* Subtle top specular metallic edge */}
               <line
-                x1="15"
-                y1="28.2"
-                x2="49"
-                y2="28.2"
+                x1="17"
+                y1="29"
+                x2="51"
+                y2="29"
                 stroke={colBone}
-                strokeOpacity="0.52"
-                strokeWidth="1.5"
+                strokeOpacity="0.38"
+                strokeWidth="1.4"
               />
 
               {/* Recessed stamped face panel */}
               <path
-                d="M 16.5 32.5 H 47.5 L 51 60 H 13 Z"
-                fill="#0f1216"
-                fillOpacity="0.38"
-                stroke="#090b0d"
-                strokeOpacity="0.6"
+                d="M 18.5 33.5 H 49.5 L 53 62 H 15 Z"
+                fill="#0a0c0f"
+                fillOpacity="0.46"
+                stroke="#07090b"
+                strokeOpacity="0.7"
                 strokeWidth="1"
               />
 
               {/* Bottom flange ridge */}
-              <line x1="7" y1="65" x2="57" y2="65" stroke="#0c0e11" strokeWidth="1.8" />
+              <line x1="9" y1="67" x2="59" y2="67" stroke="#080a0c" strokeWidth="1.8" />
 
-              {/* Embossed metallic weight stamp */}
+              {/* Embossed metallic weight stamp (slightly muted into dark iron) */}
               <text
-                x="32"
-                y="49.5"
+                x="34"
+                y="51"
                 textAnchor="middle"
-                fill="#06080a"
-                fontSize="11"
+                fill="#040507"
+                fontSize="11.5"
                 fontFamily="var(--font-mono)"
                 fontWeight="700"
               >
                 {w.displayLabel}
               </text>
               <text
-                x="32"
-                y="50.5"
+                x="34"
+                y="52"
                 textAnchor="middle"
                 fill={colAmber}
-                fontSize="11"
+                fillOpacity="0.86"
+                fontSize="11.5"
                 fontFamily="var(--font-mono)"
                 fontWeight="700"
               >
@@ -193,7 +196,7 @@ export function RoomCounterweightPickups({
               </text>
             </svg>
 
-            {/* Warm metallic specular glint — slightly brighter than paper notes under flashlight */}
+            {/* Warm metallic specular glint anchored on the smaller weight's upper shoulder */}
             <span
               className="weight-warm-glint"
               style={{
