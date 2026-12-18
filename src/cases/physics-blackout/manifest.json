@@ -148,7 +148,7 @@
       "id": "room1_airlock",
       "code": "SECTOR B4-01",
       "title": "Primary Airlock",
-      "ambientHint": "The blast door is locked mechanically and unpowered. Search the sector.",
+      "ambientHint": "Blast door unpowered. Search locker and side rooms.",
       "scene": {
         "rgb": "./assets/cases/physics-blackout/room1_airlock_rgb.webp",
         "depth": "./assets/cases/physics-blackout/room1_airlock_depth.webp",
@@ -206,7 +206,7 @@
       "id": "room2_genbay",
       "code": "SECTOR B4-02",
       "title": "Generator Bay",
-      "ambientHint": "A dead turbine hums softly. An open breaker box hangs on the concrete pillar.",
+      "ambientHint": "Dead turbine ahead. Open breaker box on pillar.",
       "scene": {
         "rgb": "./assets/cases/physics-blackout/room2_genbay_rgb.webp",
         "depth": "./assets/cases/physics-blackout/room2_genbay_depth.webp",
@@ -266,7 +266,7 @@
       "id": "room3_workshop",
       "code": "SECTOR B4-03",
       "title": "Fuse Test Workshop",
-      "ambientHint": "High-voltage test bench ahead. Papers stick out from a drawer and toolbox.",
+      "ambientHint": "High-voltage fuse bench. Check drawer and toolbox.",
       "scene": {
         "rgb": "./assets/cases/physics-blackout/room3_workshop_rgb.webp",
         "depth": "./assets/cases/physics-blackout/room3_workshop_depth.webp",
@@ -332,7 +332,7 @@
       "id": "room4_office",
       "code": "SECTOR B4-04",
       "title": "Chief Engineer's Archive",
-      "ambientHint": "Scattered blueprints and filing cabinets. Something shifts beyond the frosted glass.",
+      "ambientHint": "Blueprints on desk. Something shifts past the glass.",
       "scene": {
         "rgb": "./assets/cases/physics-blackout/room4_office_rgb.webp",
         "depth": "./assets/cases/physics-blackout/room4_office_depth.webp",

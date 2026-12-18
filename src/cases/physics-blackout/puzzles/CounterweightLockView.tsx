@@ -8,6 +8,8 @@ interface CounterweightLockViewProps {
   unlocked: boolean; // true once Fuse Console releases magnetic shelf tray
   solved: boolean;
   placements: Record<string, number>; // weightId -> right notch 1..6
+  collectedWeightIds: string[];
+  hasSeniorBlueprint: boolean;
   anaglyphEnabled: boolean;
   onPlaceWeight: (weightId: string, notch: number | null) => void;
   onSolve: () => void;
@@ -20,11 +22,48 @@ const PIVOT = { x: 500, y: 194 };
 const NOTCH_STEP = 37; // Notch 6 right = 500 + 222 = 722 (aligns cleanly into vertical rail channel)
 const NOTCHES = [1, 2, 3, 4, 5, 6] as const;
 
+/**
+ * Checks whether any non-empty subset of currently collected weights placed on distinct
+ * notches 1..6 can exactly match leftTorque (allows unlocking without needing distractors).
+ */
+function canCollectedWeightsBalance(
+  collectedWeights: RemovableWeightSpec[],
+  targetTorque: number
+): boolean {
+  const n = collectedWeights.length;
+  const usedNotches = new Set<number>();
+
+  const dfs = (idx: number, sum: number, placedCount: number): boolean => {
+    if (sum === targetTorque && placedCount > 0) return true;
+    if (sum > targetTorque || idx >= n) return false;
+    // Option A: skip this weight
+    if (dfs(idx + 1, sum, placedCount)) return true;
+    // Option B: place on any unused notch 1..6
+    const mass = collectedWeights[idx].massKg;
+    for (let notch = 1; notch <= 6; notch++) {
+      if (usedNotches.has(notch)) continue;
+      const nextSum = sum + mass * notch;
+      if (nextSum > targetTorque) continue;
+      usedNotches.add(notch);
+      if (dfs(idx + 1, nextSum, placedCount + 1)) {
+        usedNotches.delete(notch);
+        return true;
+      }
+      usedNotches.delete(notch);
+    }
+    return false;
+  };
+
+  return dfs(0, 0, 0);
+}
+
 export function CounterweightLockView({
   config,
   unlocked,
   solved,
   placements,
+  collectedWeightIds,
+  hasSeniorBlueprint,
   anaglyphEnabled,
   onPlaceWeight,
   onSolve,
@@ -40,6 +79,7 @@ export function CounterweightLockView({
   const [swingingWeightId, setSwingingWeightId] = useState<string | null>(null);
 
   const swingTimerRef = useRef<number | null>(null);
+  const prevReadyRef = useRef<boolean>(false);
 
   useEffect(() => {
     return () => {
@@ -65,15 +105,31 @@ export function CounterweightLockView({
 
   const dragStartRef = useRef<{ x: number; y: number; id: string; moved: boolean } | null>(null);
 
-  // Compute live right torque & beam physics angle
+  const collectedWeights = config.trayWeights.filter((w) => collectedWeightIds.includes(w.id));
+  const collectedCount = collectedWeights.length;
+  const totalCount = config.trayWeights.length;
+  const canSolveWithAvailable = canCollectedWeightsBalance(collectedWeights, config.leftTorque);
+
+  // Compute live right torque & beam physics angle (strictly from collected & placed weights)
   let rightTorque = 0;
-  for (const w of config.trayWeights) {
+  for (const w of collectedWeights) {
     const notch = placements[w.id];
     if (notch) rightTorque += w.massKg * notch;
   }
   const torqueDiff = rightTorque - config.leftTorque;
-  const isBalanced = torqueDiff === 0 && Object.keys(placements).length > 0;
+  const isBalanced = torqueDiff === 0 && rightTorque > 0;
+  const readyToRelease = isBalanced && unlocked && !solved;
   const beamAngleDeg = Math.max(-16, Math.min(16, torqueDiff * 0.65));
+
+  // Brief mechanical unlock detent click + status callout when beam clicks into exact 0 balance
+  useEffect(() => {
+    if (readyToRelease && !prevReadyRef.current) {
+      audioEngine.unlock();
+      audioEngine.play('bolt_ready');
+      onStatusChange('BEAM BALANCED AT 0 — Pull RELEASE BOLT to open blast door!');
+    }
+    prevReadyRef.current = readyToRelease;
+  }, [readyToRelease, onStatusChange]);
 
   // Vertical tongue position inside the right rail window (x: 725..758, center y = 194)
   const indicatorY = PIVOT.y + Math.sin((beamAngleDeg * Math.PI) / 180) * 222;
@@ -98,7 +154,7 @@ export function CounterweightLockView({
   };
 
   const handleWeightPointerDown = (e: PointerEvent, w: RemovableWeightSpec) => {
-    if (solved || !unlocked) return;
+    if (solved || !unlocked || !collectedWeightIds.includes(w.id)) return;
     e.stopPropagation();
     const p = clientToSvg(e.clientX, e.clientY);
     dragStartRef.current = { x: p.x, y: p.y, id: w.id, moved: false };
@@ -174,12 +230,23 @@ export function CounterweightLockView({
     }
   };
 
+  const handleMissingFootprintTap = () => {
+    if (solved) return;
+    audioEngine.unlock();
+    audioEngine.play('bolt_clang');
+    onStatusChange(
+      `Additional counterweights missing (${collectedCount}/${totalCount}). Search the sub-level rooms.`
+    );
+  };
+
   const handleReleaseBolt = () => {
     if (solved) return;
     audioEngine.unlock();
     if (!unlocked) {
-      audioEngine.play('click_metal');
+      audioEngine.play('bolt_clang');
+      setBoltShake(true);
       onStatusChange('INTERLOCK ENGAGED — Solve Fuse Console in Workshop first.');
+      window.setTimeout(() => setBoltShake(false), 320);
       return;
     }
     if (isBalanced) {
@@ -192,11 +259,19 @@ export function CounterweightLockView({
     audioEngine.play('bolt_clang');
     setBoltShake(true);
     onNoise('bolt_clang', 0.28);
-    onStatusChange(
-      torqueDiff < 0
-        ? 'BOLT JAMMED — Right arm too light. Add torque to level beam at 0.'
-        : 'BOLT JAMMED — Right arm too heavy. Reduce right torque to level at 0.'
-    );
+    if (!canSolveWithAvailable) {
+      onStatusChange(
+        `Additional counterweights missing (${collectedCount}/${totalCount}). Search the sub-level rooms.`
+      );
+    } else if (config.codedWeights && !hasSeniorBlueprint) {
+      onStatusChange('Check Archive blueprint for MK-I/II/III mass values.');
+    } else {
+      onStatusChange(
+        torqueDiff < 0
+          ? 'BOLT JAMMED — Right arm too light. Add torque to level beam at 0.'
+          : 'BOLT JAMMED — Right arm too heavy. Reduce right torque to level at 0.'
+      );
+    }
     window.setTimeout(() => setBoltShake(false), 380);
   };
 
@@ -730,14 +805,82 @@ export function CounterweightLockView({
         </g>
       </g>
 
-      {/* 3. Lower Steel Shelf Holding Removable Cast-Iron Weights (resting naturally on shelf y ~ 458) */}
+      {/* 3. Lower Steel Shelf Holding Removable Cast-Iron Weights (1 initial + N-1 missing footprints) */}
       <g>
         {config.trayWeights.map((w, idx) => {
+          const isCollected = collectedWeightIds.includes(w.id);
           const isPlaced = Boolean(placements[w.id]);
           const isSelected = selectedWeightId === w.id;
           const isDragging = draggingWeightId === w.id;
           const cx = 245 + idx * 170;
           const topY = 398;
+
+          if (!isCollected) {
+            return (
+              <g
+                key={w.id}
+                role="button"
+                tabIndex={0}
+                aria-label="Missing counterweight slot — search sub-level rooms"
+                data-cw-missing={w.id}
+                className="svg-interactive-control"
+                onClick={handleMissingFootprintTap}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleMissingFootprintTap();
+                  }
+                }}
+              >
+                {/* Empty shelf recess contact oval */}
+                <ellipse
+                  cx={cx}
+                  cy={topY + 61}
+                  rx="28"
+                  ry="4.5"
+                  fill="#06080a"
+                  fillOpacity="0.62"
+                  stroke={colSteel}
+                  strokeOpacity="0.28"
+                  strokeDasharray="4 3"
+                  strokeWidth="1"
+                />
+                {/* Recessed dashed silhouette of missing cast-iron weight */}
+                <circle
+                  cx={cx}
+                  cy={topY + 9}
+                  r="5.6"
+                  fill="none"
+                  stroke={colSteel}
+                  strokeOpacity="0.34"
+                  strokeDasharray="3 2.5"
+                  strokeWidth="1.2"
+                />
+                <path
+                  d={`M ${cx - 21} ${topY + 19} L ${cx + 21} ${topY + 19} L ${cx + 27} ${topY + 56} L ${cx + 29} ${topY + 61} L ${cx - 29} ${topY + 61} L ${cx - 27} ${topY + 56} Z`}
+                  fill="#0a0d10"
+                  fillOpacity="0.36"
+                  stroke={colSteel}
+                  strokeOpacity="0.42"
+                  strokeDasharray="4.5 3.5"
+                  strokeWidth="1.2"
+                />
+                <text
+                  x={cx}
+                  y={topY + 43}
+                  textAnchor="middle"
+                  fill={colSteel}
+                  fillOpacity="0.72"
+                  fontSize="8.2"
+                  fontFamily="var(--font-mono)"
+                  fontWeight="600"
+                  letterSpacing="0.1em"
+                >
+                  MISSING
+                </text>
+              </g>
+            );
+          }
 
           if (isPlaced) {
             return (
@@ -789,14 +932,14 @@ export function CounterweightLockView({
           );
         })}
 
-        {/* Electromagnetic safety bar when Fuse Console hasn't been solved yet */}
+        {/* Electromagnetic safety bar seated cleanly above shelf when Fuse Console hasn't been solved yet */}
         {!unlocked && (
           <g pointerEvents="none" filter="url(#cwHeavyShadow)">
             <rect
-              x="160"
-              y="424"
-              width="680"
-              height="25"
+              x="170"
+              y="366"
+              width="660"
+              height="24"
               rx="2.5"
               fill="#111519"
               fillOpacity="0.94"
@@ -805,10 +948,10 @@ export function CounterweightLockView({
             />
             <text
               x="500"
-              y="441"
+              y="382"
               textAnchor="middle"
               fill={colAlert}
-              fontSize="11"
+              fontSize="10.8"
               fontFamily="var(--font-mono)"
               fontWeight="700"
               letterSpacing="0.08em"
@@ -819,13 +962,20 @@ export function CounterweightLockView({
         )}
       </g>
 
-      {/* 4. Right Heavy Steel Pull Handle (RELEASE BOLT) */}
+      {/* 4. Right Heavy Steel Pull Handle (RELEASE BOLT — pulses warm amber/bone when balanced at 0) */}
       <g
         role="button"
         tabIndex={0}
-        aria-label={solved ? 'Blast Door Unlocked' : 'Pull Release Bolt Handle'}
+        aria-label={
+          solved
+            ? 'Blast Door Unlocked'
+            : readyToRelease
+              ? 'Equilibrium ready — Pull Release Bolt Handle'
+              : 'Pull Release Bolt Handle'
+        }
         data-cw-release="true"
-        className="svg-interactive-control"
+        data-cw-ready={readyToRelease ? 'true' : 'false'}
+        className={`svg-interactive-control ${readyToRelease ? 'cw-release-ready' : ''}`}
         onClick={handleReleaseBolt}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -834,19 +984,49 @@ export function CounterweightLockView({
           }
         }}
       >
-        {/* Subtle diegetic focus aura around the photographed steel grab bar */}
+        {/* Outer luminous halo when exact 0 equilibrium unlocks the bolt latch */}
+        {readyToRelease && (
+          <rect
+            x="840"
+            y="72"
+            width="106"
+            height="268"
+            rx="9"
+            fill={colAmber}
+            fillOpacity="0.16"
+            stroke={colBone}
+            strokeOpacity="0.7"
+            strokeWidth="1.4"
+          />
+        )}
+        {/* Diegetic focus frame around the photographed steel grab bar */}
         <rect
           x="846"
           y="78"
           width="94"
           height="256"
           rx="6"
-          fill={isBalanced && unlocked ? colPhosphor : 'transparent'}
-          fillOpacity={isBalanced && unlocked ? 0.14 : 0}
-          stroke={solved || (isBalanced && unlocked) ? colPhosphor : colAmber}
-          strokeOpacity={isBalanced && unlocked ? 0.92 : unlocked ? 0.42 : 0.2}
-          strokeWidth={isBalanced && unlocked ? 2.2 : 1.2}
+          fill={solved ? colPhosphor : readyToRelease ? colAmber : 'transparent'}
+          fillOpacity={solved ? 0.14 : readyToRelease ? 0.24 : 0}
+          stroke={solved ? colPhosphor : readyToRelease ? colBone : colAmber}
+          strokeOpacity={solved || readyToRelease ? 0.96 : unlocked ? 0.42 : 0.2}
+          strokeWidth={readyToRelease ? 2.8 : solved ? 2.2 : 1.2}
         />
+        {/* Ready chevron indicator above bar */}
+        {readyToRelease && (
+          <text
+            x="893"
+            y="102"
+            textAnchor="middle"
+            fill={colBone}
+            fontSize="10"
+            fontFamily="var(--font-mono)"
+            fontWeight="700"
+            letterSpacing="0.12em"
+          >
+            ▼ PULL ▼
+          </text>
+        )}
         {/* Riveted industrial steel nameplate below the real pull handle */}
         <g filter="url(#cwHeavyShadow)">
           <rect
@@ -855,18 +1035,18 @@ export function CounterweightLockView({
             width="102"
             height="28"
             rx="2.5"
-            fill="#14181c"
-            fillOpacity="0.95"
-            stroke={solved || (isBalanced && unlocked) ? colPhosphor : '#7d868f'}
-            strokeWidth="1.4"
+            fill={readyToRelease ? colAmber : '#14181c'}
+            fillOpacity={readyToRelease ? 0.96 : 0.95}
+            stroke={solved ? colPhosphor : readyToRelease ? colBone : '#7d868f'}
+            strokeWidth={readyToRelease ? 2.1 : 1.4}
           />
-          <circle cx="848" cy="354" r="1.8" fill="#5c646d" />
-          <circle cx="938" cy="354" r="1.8" fill="#5c646d" />
+          <circle cx="848" cy="354" r="1.8" fill={readyToRelease ? '#2a241a' : '#5c646d'} />
+          <circle cx="938" cy="354" r="1.8" fill={readyToRelease ? '#2a241a' : '#5c646d'} />
           <text
             x="893"
             y="357.5"
             textAnchor="middle"
-            fill={solved || (isBalanced && unlocked) ? colPhosphor : colBone}
+            fill={solved ? colPhosphor : readyToRelease ? '#101316' : colBone}
             fontSize="9.8"
             fontFamily="var(--font-mono)"
             fontWeight="700"

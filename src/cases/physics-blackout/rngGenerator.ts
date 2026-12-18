@@ -47,11 +47,25 @@ export interface LeftRivetedWeight {
   stampCode?: WeightStampCode;
 }
 
+export interface RoomWeightPlacement {
+  roomId: string;
+  /** Normalized UV rect [0..1] grounded on a real physical surface in the 21:9 room scene */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  locationLabel: string;
+}
+
 export interface RemovableWeightSpec {
   id: string;
   massKg: number;
   displayLabel: string; // e.g. "9 kg" in Junior, "MK-III" in Senior
   stampCode?: WeightStampCode;
+  /** Exactly 1 initial reference weight starts on the Counterweight Lock shelf; rest are hidden in rooms */
+  startsOnShelf: boolean;
+  /** Physical room placement for collectible weights (undefined for the initial shelf weight) */
+  worldLocation?: RoomWeightPlacement;
 }
 
 export interface CounterweightPuzzleConfig {
@@ -60,6 +74,8 @@ export interface CounterweightPuzzleConfig {
   leftWeights: LeftRivetedWeight[];
   leftTorque: number;
   trayWeights: RemovableWeightSpec[];
+  /** ID of the single initial reference weight pre-placed on the shelf (guaranteed unable to solve alone) */
+  initialWeightId: string;
   /** Verified reference solution (any distinct-notch placement summing to leftTorque solves it) */
   referenceSolution: Array<{ weightId: string; notch: number }>;
 }
@@ -178,7 +194,7 @@ function generateBreaker(difficulty: Difficulty, rng: () => number): BreakerPuzz
     active: true,
     role: roles[idx].role,
     label: roles[idx].label,
-    visiblyDamaged: false, // Must cross-reference Maintenance Log (Note 1B) in Archive Office
+    visiblyDamaged: false,
   }));
 
   return {
@@ -256,12 +272,70 @@ function generateFuse(difficulty: Difficulty, rng: () => number): FusePuzzleConf
   };
 }
 
-// ---------- 3. Counterweight Lock Generator (Zero Friction Offset) ----------
+// ---------- 3. Counterweight Lock Generator (Anti-Mirror Senior + Collectible Room Weights) ----------
+
+/** Calibrated physical floor/ledge surfaces across the sub-level for the 3 missing weights */
+const ROOM_WEIGHT_SURFACES: readonly RoomWeightPlacement[] = [
+  {
+    roomId: 'room2_genbay',
+    x: 0.354,
+    y: 0.72,
+    w: 0.046,
+    h: 0.115,
+    locationLabel: 'Turbine Base',
+  },
+  {
+    roomId: 'room3_workshop',
+    x: 0.768,
+    y: 0.755,
+    w: 0.046,
+    h: 0.115,
+    locationLabel: 'Toolbox Stool',
+  },
+  {
+    roomId: 'room4_office',
+    x: 0.706,
+    y: 0.745,
+    w: 0.046,
+    h: 0.115,
+    locationLabel: 'Archive Floor',
+  },
+];
+
+/** Returns true if a single weight mass can balance `targetTorque` alone on any notch 1..6 */
+export function canSingleWeightSolve(massKg: number, targetTorque: number): boolean {
+  for (let notch = 1; notch <= 6; notch++) {
+    if (massKg * notch === targetTorque) return true;
+  }
+  return false;
+}
+
+/**
+ * Senior Anti-Mirror Check:
+ * Returns true if the tray codes contain a superset of the left arm's stamp codes
+ * (which would let a player trivially mirror the left notches without computing torque).
+ */
+export function canMirrorLeftWeights(
+  leftWeights: readonly LeftRivetedWeight[],
+  trayWeights: readonly RemovableWeightSpec[]
+): boolean {
+  const leftCounts: Record<string, number> = {};
+  for (const lw of leftWeights) {
+    const key = lw.stampCode ?? lw.displayLabel;
+    leftCounts[key] = (leftCounts[key] ?? 0) + 1;
+  }
+  const trayCounts: Record<string, number> = {};
+  for (const tw of trayWeights) {
+    const key = tw.stampCode ?? tw.displayLabel;
+    trayCounts[key] = (trayCounts[key] ?? 0) + 1;
+  }
+  return Object.entries(leftCounts).every(([code, need]) => (trayCounts[code] ?? 0) >= need);
+}
+
 function findCounterweightSolution(
   weights: RemovableWeightSpec[],
   targetTorque: number
 ): Array<{ weightId: string; notch: number }> | null {
-  // Backtracking search over distinct notches 1..6 (max 4 weights -> tiny search tree)
   const usedNotches = new Set<number>();
   const placements: Array<{ weightId: string; notch: number }> = [];
 
@@ -269,7 +343,6 @@ function findCounterweightSolution(
     if (sum === targetTorque && placements.length > 0) return true;
     if (sum > targetTorque || idx >= weights.length) return false;
 
-    // Option A: place weights[idx] at notch 1..6
     const w = weights[idx];
     for (let notch = 1; notch <= 6; notch++) {
       if (usedNotches.has(notch)) continue;
@@ -281,11 +354,52 @@ function findCounterweightSolution(
       usedNotches.delete(notch);
     }
 
-    // Option B: leave weights[idx] on the shelf
     return dfs(idx + 1, sum);
   };
 
   return dfs(0, 0) ? placements : null;
+}
+
+/**
+ * Selects exactly 1 starting reference weight that CANNOT solve `leftTorque` alone on notches 1..6,
+ * marks it `startsOnShelf: true`, and assigns the remaining 3 weights across the 3 sub-level rooms.
+ */
+function assignShelfAndRoomWeights(
+  rawWeights: Array<{ id: string; massKg: number; displayLabel: string; stampCode?: WeightStampCode }>,
+  leftTorque: number,
+  rng: () => number
+): { trayWeights: RemovableWeightSpec[]; initialWeightId: string } | null {
+  const nonSoloIndices = rawWeights
+    .map((w, idx) => ({ w, idx }))
+    .filter(({ w }) => !canSingleWeightSolve(w.massKg, leftTorque))
+    .map(({ idx }) => idx);
+
+  if (nonSoloIndices.length === 0) return null;
+
+  const chosenIdx = pick(nonSoloIndices, rng);
+  const shuffledSurfaces = shuffle(ROOM_WEIGHT_SURFACES, rng);
+  let surfaceCursor = 0;
+
+  const trayWeights: RemovableWeightSpec[] = rawWeights.map((w, idx) => {
+    if (idx === chosenIdx) {
+      return {
+        ...w,
+        startsOnShelf: true,
+      };
+    }
+    const loc = shuffledSurfaces[surfaceCursor % shuffledSurfaces.length];
+    surfaceCursor += 1;
+    return {
+      ...w,
+      startsOnShelf: false,
+      worldLocation: loc,
+    };
+  });
+
+  return {
+    trayWeights,
+    initialWeightId: trayWeights[chosenIdx].id,
+  };
 }
 
 interface JuniorTorqueTemplate {
@@ -295,12 +409,12 @@ interface JuniorTorqueTemplate {
 }
 
 const JUNIOR_TORQUE_TEMPLATES: readonly JuniorTorqueTemplate[] = [
-  { leftMass: 12, leftNotch: 3, trayKg: [9, 6, 4, 8] }, // 36 -> 9@4 or 6@6
-  { leftMass: 10, leftNotch: 3, trayKg: [6, 5, 4, 8] }, // 30 -> 6@5 or 5@6
-  { leftMass: 8, leftNotch: 4, trayKg: [8, 4, 6, 10] }, // 32 -> 8@4 or 6@4+4@2
-  { leftMass: 9, leftNotch: 4, trayKg: [6, 12, 5, 8] }, // 36 -> 6@6 or 12@3
-  { leftMass: 12, leftNotch: 2, trayKg: [8, 6, 4, 10] }, // 24 -> 8@3 or 6@4 or 4@6
-  { leftMass: 10, leftNotch: 4, trayKg: [8, 5, 6, 10] }, // 40 -> 8@5 or 10@4
+  { leftMass: 12, leftNotch: 3, trayKg: [9, 6, 4, 8] }, // 36 -> 4 or 8 cannot solo-solve
+  { leftMass: 10, leftNotch: 3, trayKg: [6, 5, 4, 8] }, // 30 -> 4 or 8 cannot solo-solve
+  { leftMass: 8, leftNotch: 4, trayKg: [8, 4, 6, 10] }, // 32 -> 4, 6, 10 cannot solo-solve
+  { leftMass: 9, leftNotch: 4, trayKg: [6, 12, 5, 8] }, // 36 -> 5 or 8 cannot solo-solve
+  { leftMass: 12, leftNotch: 2, trayKg: [8, 6, 5, 10] }, // 24 -> 5 or 10 cannot solo-solve
+  { leftMass: 10, leftNotch: 4, trayKg: [8, 5, 6, 10] }, // 40 -> 5 or 6 cannot solo-solve
 ];
 
 const SENIOR_STAMP_TABLES: ReadonlyArray<Record<WeightStampCode, number>> = [
@@ -308,6 +422,15 @@ const SENIOR_STAMP_TABLES: ReadonlyArray<Record<WeightStampCode, number>> = [
   { 'MK-I': 3, 'MK-II': 5, 'MK-III': 8 },
   { 'MK-I': 5, 'MK-II': 7, 'MK-III': 10 },
   { 'MK-I': 4, 'MK-II': 7, 'MK-III': 11 },
+];
+
+/** Senior tray palettes omitting at least one code or duplicate so trivial mirroring is impossible */
+const SENIOR_TRAY_POOLS: ReadonlyArray<readonly [WeightStampCode, WeightStampCode, WeightStampCode, WeightStampCode]> = [
+  ['MK-I', 'MK-I', 'MK-II', 'MK-II'], // Zero MK-III -> forces real torque math when left uses MK-III
+  ['MK-I', 'MK-I', 'MK-II', 'MK-III'], // Single MK-II & MK-III -> blocks left MK-II+MK-II or MK-III+MK-III
+  ['MK-I', 'MK-II', 'MK-II', 'MK-III'], // Single MK-I & MK-III -> blocks left MK-I+MK-I or MK-III+MK-III
+  ['MK-II', 'MK-II', 'MK-III', 'MK-III'], // Zero MK-I -> forces real torque math when left uses MK-I
+  ['MK-I', 'MK-I', 'MK-III', 'MK-III'], // Zero MK-II -> forces real torque math when left uses MK-II
 ];
 
 function generateCounterweight(
@@ -325,13 +448,18 @@ function generateCounterweight(
       },
     ];
     const leftTorque = tpl.leftMass * tpl.leftNotch;
-    const trayWeights: RemovableWeightSpec[] = shuffle(tpl.trayKg, rng).map((kg, idx) => ({
+    const rawWeights = shuffle(tpl.trayKg, rng).map((kg, idx) => ({
       id: `cw_${idx + 1}`,
       massKg: kg,
       displayLabel: `${kg} kg`,
     }));
 
-    const sol = findCounterweightSolution(trayWeights, leftTorque);
+    const assigned = assignShelfAndRoomWeights(rawWeights, leftTorque, rng);
+    if (!assigned) {
+      throw new Error(`Junior counterweight template has no non-solo initial weight for ${leftTorque}`);
+    }
+
+    const sol = findCounterweightSolution(assigned.trayWeights, leftTorque);
     if (!sol) {
       throw new Error(`Junior counterweight template unsolvable for torque ${leftTorque}`);
     }
@@ -341,17 +469,17 @@ function generateCounterweight(
       stampTable: { 'MK-I': 4, 'MK-II': 6, 'MK-III': 9 },
       leftWeights,
       leftTorque,
-      trayWeights,
+      trayWeights: assigned.trayWeights,
+      initialWeightId: assigned.initialWeightId,
       referenceSolution: sol,
     };
   }
 
-  // Senior: 2 riveted coded weights on left arm + 4 coded weights on shelf
+  // Senior: 2 riveted coded weights on left arm + 4 coded weights (strictly ANTI-MIRROR + non-solo initial weight)
   const stampTable = pick(SENIOR_STAMP_TABLES, rng);
   const codes: WeightStampCode[] = ['MK-I', 'MK-II', 'MK-III'];
 
-  // Pick 2 distinct left notches and 2 codes, ensuring a clean solvable target
-  for (let attempt = 0; attempt < 40; attempt++) {
+  for (let attempt = 0; attempt < 120; attempt++) {
     const notches = shuffle([2, 3, 4, 5, 6], rng);
     const n1 = notches[0];
     const n2 = notches[1];
@@ -361,68 +489,78 @@ function generateCounterweight(
     const m2 = stampTable[c2];
     const leftTorque = m1 * n1 + m2 * n2;
 
-    // Shelf always has one of each code + a duplicate of MK-I or MK-II so multi-weight balance is natural
-    const extraCode: WeightStampCode = rng() < 0.5 ? 'MK-I' : 'MK-II';
-    const trayCodes = shuffle<WeightStampCode>(
-      ['MK-I', 'MK-II', 'MK-III', extraCode],
-      rng
-    );
-    const trayWeights: RemovableWeightSpec[] = trayCodes.map((code, idx) => ({
+    const leftWeights: LeftRivetedWeight[] = [
+      {
+        id: 'left_1',
+        notch: Math.max(n1, n2),
+        massKg: n1 > n2 ? m1 : m2,
+        displayLabel: n1 > n2 ? c1 : c2,
+        stampCode: n1 > n2 ? c1 : c2,
+      },
+      {
+        id: 'left_2',
+        notch: Math.min(n1, n2),
+        massKg: n1 > n2 ? m2 : m1,
+        displayLabel: n1 > n2 ? c2 : c1,
+        stampCode: n1 > n2 ? c2 : c1,
+      },
+    ];
+
+    const pool = pick(SENIOR_TRAY_POOLS, rng);
+    const rawWeights = shuffle(pool, rng).map((code, idx) => ({
       id: `cw_${idx + 1}`,
       massKg: stampTable[code],
       displayLabel: code,
       stampCode: code,
     }));
 
-    const sol = findCounterweightSolution(trayWeights, leftTorque);
+    // Enforce anti-mirror rule strictly: tray CANNOT contain left arm's code multiset
+    const probeWeights: RemovableWeightSpec[] = rawWeights.map((w) => ({
+      ...w,
+      startsOnShelf: false,
+    }));
+    if (canMirrorLeftWeights(leftWeights, probeWeights)) continue;
+
+    const assigned = assignShelfAndRoomWeights(rawWeights, leftTorque, rng);
+    if (!assigned) continue;
+
+    const sol = findCounterweightSolution(assigned.trayWeights, leftTorque);
     if (sol) {
-      const leftWeights: LeftRivetedWeight[] = [
-        {
-          id: 'left_1',
-          notch: Math.max(n1, n2),
-          massKg: n1 > n2 ? m1 : m2,
-          displayLabel: n1 > n2 ? c1 : c2,
-          stampCode: n1 > n2 ? c1 : c2,
-        },
-        {
-          id: 'left_2',
-          notch: Math.min(n1, n2),
-          massKg: n1 > n2 ? m2 : m1,
-          displayLabel: n1 > n2 ? c2 : c1,
-          stampCode: n1 > n2 ? c2 : c1,
-        },
-      ];
       return {
         codedWeights: true,
         stampTable,
         leftWeights,
         leftTorque,
-        trayWeights,
+        trayWeights: assigned.trayWeights,
+        initialWeightId: assigned.initialWeightId,
         referenceSolution: sol,
       };
     }
   }
 
-  // Deterministic guaranteed fallback (never fails)
+  // Deterministic anti-mirror guaranteed fallback (left: MK-III@4 + MK-I@2 = 44; tray: [MK-I, MK-I, MK-II, MK-II] -> zero MK-III!)
+  // Right solution: MK-II(6)@6 + MK-I(4)@2 = 36+8 = 44; initial MK-I(4) cannot reach 44 alone!
   const fallbackTable: Record<WeightStampCode, number> = { 'MK-I': 4, 'MK-II': 6, 'MK-III': 9 };
-  const trayWeights: RemovableWeightSpec[] = [
-    { id: 'cw_1', massKg: 4, displayLabel: 'MK-I', stampCode: 'MK-I' },
-    { id: 'cw_2', massKg: 6, displayLabel: 'MK-II', stampCode: 'MK-II' },
-    { id: 'cw_3', massKg: 9, displayLabel: 'MK-III', stampCode: 'MK-III' },
-    { id: 'cw_4', massKg: 6, displayLabel: 'MK-II', stampCode: 'MK-II' },
-  ];
   const leftWeights: LeftRivetedWeight[] = [
-    { id: 'left_1', notch: 5, massKg: 6, displayLabel: 'MK-II', stampCode: 'MK-II' },
+    { id: 'left_1', notch: 4, massKg: 9, displayLabel: 'MK-III', stampCode: 'MK-III' },
     { id: 'left_2', notch: 2, massKg: 4, displayLabel: 'MK-I', stampCode: 'MK-I' },
   ];
-  const leftTorque = 38; // 6*5 + 4*2 = 38 -> right: MK-III(9)@4 + MK-I(4)? wait 9*4=36, 6*5+4*2=38!
-  const sol = findCounterweightSolution(trayWeights, leftTorque)!;
+  const leftTorque = 44;
+  const fallbackRaw = [
+    { id: 'cw_1', massKg: 4, displayLabel: 'MK-I', stampCode: 'MK-I' as WeightStampCode },
+    { id: 'cw_2', massKg: 6, displayLabel: 'MK-II', stampCode: 'MK-II' as WeightStampCode },
+    { id: 'cw_3', massKg: 6, displayLabel: 'MK-II', stampCode: 'MK-II' as WeightStampCode },
+    { id: 'cw_4', massKg: 4, displayLabel: 'MK-I', stampCode: 'MK-I' as WeightStampCode },
+  ];
+  const assigned = assignShelfAndRoomWeights(fallbackRaw, leftTorque, rng)!;
+  const sol = findCounterweightSolution(assigned.trayWeights, leftTorque)!;
   return {
     codedWeights: true,
     stampTable: fallbackTable,
     leftWeights,
     leftTorque,
-    trayWeights,
+    trayWeights: assigned.trayWeights,
+    initialWeightId: assigned.initialWeightId,
     referenceSolution: sol,
   };
 }
@@ -431,7 +569,7 @@ export function generatePhysicsRunConfig(
   seed: string,
   difficulty: Difficulty
 ): PhysicsRunConfig {
-  const rng = createPrng(`${seed}::${difficulty}::blackout-v1`);
+  const rng = createPrng(`${seed}::${difficulty}::blackout-v2`);
   return {
     seed,
     difficulty,

@@ -50,11 +50,12 @@ export function SilverGlintHotspots({
         const dx = (hs.glintPoint.x - lightSceneU) * 2.1; // aspect-weighted for 21:9
         const dy = hs.glintPoint.y - lightSceneV;
         const dist = Math.hypot(dx, dy);
-        const litBoost = flashlightOn ? Math.max(0, 1 - dist / 0.44) : 0;
+        const coneRadius = hs.kind === 'clue' ? 0.56 : 0.44;
+        const litBoost = flashlightOn ? Math.max(0, 1 - dist / coneRadius) : 0;
 
         // Stagger glint cadence so objects sparkle naturally and never blink in unison
         const delaySec = (idx * 1.15) % 4.6;
-        const durationSec = 4.2 + (idx % 3) * 0.65;
+        const durationSec = hs.kind === 'clue' ? 3.5 + (idx % 3) * 0.45 : 4.2 + (idx % 3) * 0.65;
 
         return (
           <button

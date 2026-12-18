@@ -1,4 +1,6 @@
 import {
+  canMirrorLeftWeights,
+  canSingleWeightSolve,
   computeTwoSlotResistance,
   generatePhysicsRunConfig,
 } from '../src/cases/physics-blackout/rngGenerator.ts';
@@ -50,7 +52,7 @@ function validateSuite(difficulty: Difficulty, count: number): void {
       throw new Error(`[${seed}] Fuse console has NO valid 2-slot solution!`);
     }
 
-    // 3. Validate Counterweight Lock
+    // 3. Validate Counterweight Lock (Anti-Mirror in Senior + Initial Shelf Weight Cannot Solo-Solve)
     const cw = cfg.counterweight;
     const expectedLeft = difficulty === 'junior' ? 1 : 2;
     if (cw.leftWeights.length !== expectedLeft) {
@@ -60,6 +62,42 @@ function validateSuite(difficulty: Difficulty, count: number): void {
     if (recomputedLeft !== cw.leftTorque) {
       throw new Error(`[${seed}] Left torque mismatch ${recomputedLeft} !== ${cw.leftTorque}`);
     }
+
+    // 3a. Verify exactly 1 initial weight on shelf + N-1 weights placed in distinct sub-level rooms
+    const shelfWeights = cw.trayWeights.filter((w) => w.startsOnShelf);
+    const roomWeights = cw.trayWeights.filter((w) => !w.startsOnShelf);
+    if (shelfWeights.length !== 1 || shelfWeights[0].id !== cw.initialWeightId) {
+      throw new Error(`[${seed}] Must have exactly 1 initial shelf weight matching initialWeightId`);
+    }
+    if (roomWeights.length !== cw.trayWeights.length - 1) {
+      throw new Error(`[${seed}] Missing room weight count mismatch`);
+    }
+    const roomSet = new Set<string>();
+    for (const rw of roomWeights) {
+      if (!rw.worldLocation) {
+        throw new Error(`[${seed}] Room weight ${rw.id} missing worldLocation`);
+      }
+      if (roomSet.has(rw.worldLocation.roomId)) {
+        throw new Error(`[${seed}] Duplicate room placement for weight ${rw.id}`);
+      }
+      roomSet.add(rw.worldLocation.roomId);
+    }
+
+    // 3b. Mandatory rule: initial shelf weight ALONE can NEVER balance leftTorque on any notch 1..6
+    if (canSingleWeightSolve(shelfWeights[0].massKg, cw.leftTorque)) {
+      throw new Error(
+        `[${seed}] Initial shelf weight (${shelfWeights[0].massKg} kg) can solo-solve torque ${cw.leftTorque}!`
+      );
+    }
+
+    // 3c. Mandatory Senior Anti-Mirror rule: tray cannot simply replicate left arm's stamp codes
+    if (difficulty === 'senior' && canMirrorLeftWeights(cw.leftWeights, cw.trayWeights)) {
+      throw new Error(
+        `[${seed}] Senior counterweight allows trivial left-arm mirror!`
+      );
+    }
+
+    // 3d. Verify reference solution hits exact torque using distinct notches & weights
     const usedNotches = new Set<number>();
     const usedIds = new Set<string>();
     let rightTorque = 0;
@@ -84,4 +122,6 @@ function validateSuite(difficulty: Difficulty, count: number): void {
 
 validateSuite('junior', 100);
 validateSuite('senior', 100);
-console.log('PASS: 100 Junior seeds + 100 Senior seeds (200/200) mathematically verified.');
+console.log(
+  'PASS: 100 Junior seeds + 100 Senior seeds (200/200) mathematically verified (anti-mirror + non-solo initial weight + room placements).'
+);

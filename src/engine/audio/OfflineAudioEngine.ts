@@ -2,7 +2,12 @@
  * 100% Offline Real Web Audio API (`AudioBuffer`) Engine.
  * Decodes local MP3 assets (`public/assets/cases/physics-blackout/audio/`) into
  * memory with a school-headphone-safe DynamicsCompressorNode master limiter.
- * Zero harsh synthetic oscillators, zero monotone hums, zero external network calls.
+ *
+ * Pre-APK Polish:
+ * - Subtle subterranean ventilation room tone + isolated random drips every 4-7s (gain <= 0.13)
+ * - Strictly silenced upon Escape, Timeout, and Lobby return
+ * - Distinct interaction audio: `03_switch_click` reserved strictly for heavy switches/levers,
+ *   `04_paper` exclusively for Field Notes, light crisp switch for flashlight, soft discrete clicks for UI/fuses.
  */
 
 export type SoundId =
@@ -20,6 +25,7 @@ export type SoundId =
   | 'fuse_insert'
   | 'fuse_blow'
   | 'latch_unlock'
+  | 'bolt_ready'
   | 'bolt_clang'
   | 'weight_clink'
   | 'blastdoor_open'
@@ -79,6 +85,9 @@ interface PlayBufferOpts {
   fadeOut?: number;
   loop?: boolean;
   trackAsThreat?: boolean;
+  /** Optional smooth gain ramp from initial gain to gainEnd (e.g. approaching crescendo) */
+  gainEnd?: number;
+  gainRampSec?: number;
 }
 
 class OfflineAudioEngine {
@@ -96,10 +105,11 @@ class OfflineAudioEngine {
   private introMusicGain: GainNode | null = null;
   private introMusicPending = false;
 
-  // Room Exploration Ambience channel (01_ambience low-passed + ultra-subtle sub room-tone)
+  // Room Exploration Ambience channel (subtle subterranean room tone + sparse 4-7s isolated drips)
   private ambientNodes: AudioNode[] = [];
   private ambientActive = false;
   private ambientPending = false;
+  private dripTimerId: number | null = null;
 
   // Active threat/chase sources so we can silence cleanly on Jumpscare / Escape / Reset
   private activeThreatSources = new Set<AudioBufferSourceNode>();
@@ -265,106 +275,118 @@ class OfflineAudioEngine {
     }
   }
 
+  private scheduleIsolatedDrip(): void {
+    if (!this.ambientActive) return;
+    // Isolated soft drops randomly spaced every 4.0 to 7.0 seconds
+    const delayMs = 4000 + Math.floor(Math.random() * 3000);
+    this.dripTimerId = window.setTimeout(() => {
+      if (!this.ambientActive) return;
+      const buf = this.buffers.get('ambience');
+      if (buf && buf.duration > 1.2) {
+        const maxOffset = Math.max(0.2, buf.duration - 0.85);
+        const offset = Math.random() * maxOffset;
+        const dripGain = 0.09 + Math.random() * 0.04; // strictly <= 0.13
+        const pan = (Math.random() * 2 - 1) * 0.55;
+        this.playBuffer('ambience', {
+          gain: dripGain,
+          rate: 0.94 + Math.random() * 0.12,
+          lowpassHz: 920,
+          highpassHz: 140,
+          offset,
+          duration: 0.52,
+          fadeIn: 0.07,
+          fadeOut: 0.22,
+          pan,
+        });
+      }
+      this.scheduleIsolatedDrip();
+    }, delayMs);
+  }
+
   /**
-   * Subtle bunker exploration ambience:
-   * Loops low-passed `01_ambience.mp3` (tamed distant drips) blended with an ultra-soft
-   * brownian sub-bass industrial room tone (NO monotone sine/sawtooth whine).
+   * Subtle subterranean bunker room tone:
+   * Gentle filtered deep ventilation air + sparse isolated drops every 4-7s at <= 0.13 gain.
+   * Zero hollow rapid knocking, zero monotone sine hum.
    */
   public startAmbient(): void {
-    this.stopIntroMusic(0.12);
+    this.stopIntroMusic(0.1);
     if (this.ambientActive || this.ambientPending) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
 
     this.ambientPending = true;
-    const launch = (ambBuf: AudioBuffer | null) => {
-      if (!this.ambientPending || !this.ctx || !this.masterGain) return;
-      this.ambientPending = false;
-      const now = this.ctx.currentTime;
+    // Kick off ambience clip decode silently for the sparse isolated drops
+    void this.loadClip('ambience');
 
-      const masterAmb = this.ctx.createGain();
-      masterAmb.gain.setValueAtTime(0.0001, now);
-      masterAmb.gain.linearRampToValueAtTime(1.0, now + 1.6);
-      masterAmb.connect(this.masterGain);
+    const now = ctx.currentTime;
+    const masterAmb = ctx.createGain();
+    masterAmb.gain.setValueAtTime(0.0001, now);
+    masterAmb.gain.linearRampToValueAtTime(1.0, now + 1.5);
+    masterAmb.connect(this.masterGain);
 
-      const created: AudioNode[] = [masterAmb];
-
-      if (ambBuf) {
-        const ambSrc = this.ctx.createBufferSource();
-        ambSrc.buffer = ambBuf;
-        ambSrc.loop = true;
-
-        // Warm low-pass softens bright droplet pings so they sit subtly behind gameplay
-        const lp = this.ctx.createBiquadFilter();
-        lp.type = 'lowpass';
-        lp.frequency.value = 1150;
-        lp.Q.value = 0.6;
-
-        const ambGain = this.ctx.createGain();
-        ambGain.gain.value = 0.24;
-
-        ambSrc.connect(lp);
-        lp.connect(ambGain);
-        ambGain.connect(masterAmb);
-        ambSrc.start(now);
-
-        created.push(ambSrc, lp, ambGain);
-      }
-
-      // Ultra-subtle filtered brownian sub-bass bunker room tone (zero tonal/sine whine)
-      const len = this.ctx.sampleRate * 4;
-      const roomBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-      const ch = roomBuf.getChannelData(0);
-      let lastOut = 0;
-      for (let i = 0; i < len; i++) {
-        const white = Math.random() * 2 - 1;
-        lastOut = (lastOut + 0.02 * white) / 1.02;
-        ch[i] = lastOut * 2.8;
-      }
-      // Smooth 0.15s edge crossfade for clickless loop
-      const fadeSamples = Math.floor(this.ctx.sampleRate * 0.15);
-      for (let i = 0; i < fadeSamples; i++) {
-        const w = i / fadeSamples;
-        ch[i] = ch[i] * w + ch[len - fadeSamples + i] * (1 - w);
-      }
-
-      const roomSrc = this.ctx.createBufferSource();
-      roomSrc.buffer = roomBuf;
-      roomSrc.loop = true;
-
-      const subLp = this.ctx.createBiquadFilter();
-      subLp.type = 'lowpass';
-      subLp.frequency.value = 105;
-
-      const subHp = this.ctx.createBiquadFilter();
-      subHp.type = 'highpass';
-      subHp.frequency.value = 32;
-
-      const roomGain = this.ctx.createGain();
-      roomGain.gain.value = 0.14;
-
-      roomSrc.connect(subHp);
-      subHp.connect(subLp);
-      subLp.connect(roomGain);
-      roomGain.connect(masterAmb);
-      roomSrc.start(now);
-
-      created.push(roomSrc, subHp, subLp, roomGain);
-
-      this.ambientNodes = created;
-      this.ambientActive = true;
-    };
-
-    const cached = this.buffers.get('ambience');
-    if (cached) {
-      launch(cached);
-    } else {
-      void this.loadClip('ambience').then(launch);
+    // Subtle subterranean filtered brownian air/ventilation room tone (zero tonal oscillators)
+    const len = ctx.sampleRate * 4;
+    const roomBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const ch = roomBuf.getChannelData(0);
+    let lastOut = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      lastOut = (lastOut + 0.024 * white) / 1.024;
+      ch[i] = lastOut * 2.5;
     }
+    const fadeSamples = Math.floor(ctx.sampleRate * 0.18);
+    for (let i = 0; i < fadeSamples; i++) {
+      const w = i / fadeSamples;
+      ch[i] = ch[i] * w + ch[len - fadeSamples + i] * (1 - w);
+    }
+
+    const roomSrc = ctx.createBufferSource();
+    roomSrc.buffer = roomBuf;
+    roomSrc.loop = true;
+
+    const subHp = ctx.createBiquadFilter();
+    subHp.type = 'highpass';
+    subHp.frequency.value = 34;
+
+    const subLp = ctx.createBiquadFilter();
+    subLp.type = 'lowpass';
+    subLp.frequency.value = 135;
+
+    const roomGain = ctx.createGain();
+    roomGain.gain.value = 0.12;
+
+    roomSrc.connect(subHp);
+    subHp.connect(subLp);
+    subLp.connect(roomGain);
+    roomGain.connect(masterAmb);
+
+    // Whisper-soft distant duct air layer
+    const ductBp = ctx.createBiquadFilter();
+    ductBp.type = 'bandpass';
+    ductBp.frequency.value = 230;
+    ductBp.Q.value = 0.75;
+
+    const ductGain = ctx.createGain();
+    ductGain.gain.value = 0.028;
+
+    roomSrc.connect(ductBp);
+    ductBp.connect(ductGain);
+    ductGain.connect(masterAmb);
+
+    roomSrc.start(now);
+
+    this.ambientNodes = [roomSrc, subHp, subLp, roomGain, ductBp, ductGain, masterAmb];
+    this.ambientActive = true;
+    this.ambientPending = false;
+    this.scheduleIsolatedDrip();
   }
 
   public stopAmbient(): void {
     this.ambientPending = false;
+    if (this.dripTimerId !== null) {
+      window.clearTimeout(this.dripTimerId);
+      this.dripTimerId = null;
+    }
     if (!this.ambientActive) return;
     for (const node of this.ambientNodes) {
       if ('stop' in node && typeof (node as AudioBufferSourceNode).stop === 'function') {
@@ -394,6 +416,96 @@ class OfflineAudioEngine {
       }
     }
     this.activeThreatSources.clear();
+  }
+
+  /** Tactile short micro-impulse click (lightweight flashlight tail-cap / subtle UI / fuse seat) */
+  private playMicroClick(kind: 'flashlight' | 'ui_soft' | 'fuse_seat' | 'bolt_ready', pan = 0): void {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return;
+    const now = ctx.currentTime;
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, pan));
+    panner.connect(this.masterGain);
+
+    if (kind === 'flashlight') {
+      // Crisp, light double-snap of a rubber-boot flashlight tail-switch (~24 ms total)
+      [0, 0.016].forEach((offset, idx) => {
+        const len = Math.floor(ctx.sampleRate * 0.012);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = idx === 0 ? 2500 : 1650;
+        bp.Q.value = 2.2;
+        const g = ctx.createGain();
+        g.gain.value = idx === 0 ? 0.2 : 0.14;
+        src.connect(bp);
+        bp.connect(g);
+        g.connect(panner);
+        src.start(now + offset);
+      });
+      return;
+    }
+
+    if (kind === 'fuse_seat') {
+      // Soft ceramic-into-brass spring clip seat (~34 ms, warm & discrete)
+      const len = Math.floor(ctx.sampleRate * 0.032);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1150;
+      bp.Q.value = 1.8;
+      const g = ctx.createGain();
+      g.gain.value = 0.16;
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(panner);
+      src.start(now);
+      return;
+    }
+
+    if (kind === 'bolt_ready') {
+      // Subtle crisp steel detent unlock click signaling RELEASE BOLT is ready
+      this.playBuffer('metal_lock', {
+        gain: 0.42,
+        rate: 1.42,
+        duration: 0.34,
+        fadeOut: 0.1,
+        pan,
+      });
+      return;
+    }
+
+    // `ui_soft`: very quiet, restrained tactile tick for navigation buttons (never heavy switch clank)
+    const len = Math.floor(ctx.sampleRate * 0.016);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.22));
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'bandpass';
+    lp.frequency.value = 980;
+    lp.Q.value = 1.4;
+    const g = ctx.createGain();
+    g.gain.value = 0.095;
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(panner);
+    src.start(now);
   }
 
   private playBuffer(key: ClipKey, opts: PlayBufferOpts = {}): void {
@@ -441,9 +553,16 @@ class OfflineAudioEngine {
         g.gain.setValueAtTime(targetGain, now);
       }
 
+      if (opts.gainEnd !== undefined) {
+        const rampStart = now + (opts.fadeIn ?? 0);
+        const rampDur = opts.gainRampSec ?? Math.max(0.1, realDur - (opts.fadeIn ?? 0) - (opts.fadeOut ?? 0));
+        g.gain.linearRampToValueAtTime(opts.gainEnd, rampStart + rampDur);
+      }
+
       if (opts.fadeOut && opts.fadeOut > 0 && !opts.loop) {
         const fadeStart = Math.max(now + 0.02, now + realDur - opts.fadeOut);
-        g.gain.setValueAtTime(targetGain, fadeStart);
+        const endVal = opts.gainEnd ?? targetGain;
+        g.gain.setValueAtTime(Math.max(0.0001, endVal), fadeStart);
         g.gain.exponentialRampToValueAtTime(0.0001, now + realDur);
       }
 
@@ -484,8 +603,11 @@ class OfflineAudioEngine {
   }
 
   /**
-   * Plays any gameplay sound using real recorded/optimized MP3 buffers.
-   * `pan` accepts -1 (left) to +1 (right); for `threat_pass`, sign sets sweep direction.
+   * Plays differentiated offline audio cues:
+   * - `03_switch_click`: strictly heavy switches/levers (`switch_heavy`)
+   * - `04_paper`: exclusively Field Notes open/close/tab
+   * - `flashlight_toggle`: light crisp flashlight click
+   * - `click_metal` / `fuse_insert`: soft discrete tactile clicks
    */
   public play(id: SoundId, pan = 0): void {
     const ctx = this.ensureContext();
@@ -493,47 +615,34 @@ class OfflineAudioEngine {
 
     switch (id) {
       case 'click_metal':
-        this.playBuffer('switch_click', {
-          gain: 0.44,
-          rate: 1.18,
-          pan,
-          duration: 0.24,
-          fadeOut: 0.06,
-        });
+        this.playMicroClick('ui_soft', pan);
         break;
 
       case 'flashlight_toggle':
-        this.playBuffer('switch_click', {
-          gain: 0.56,
-          rate: 1.34,
-          pan,
-          duration: 0.22,
-          fadeOut: 0.05,
-        });
-        break;
-
-      case 'switch_heavy':
-        this.playBuffer('switch_click', {
-          gain: 0.78,
-          rate: 0.9,
-          pan,
-        });
+        this.playMicroClick('flashlight', pan);
         break;
 
       case 'fuse_insert':
+        this.playMicroClick('fuse_seat', pan);
+        break;
+
+      case 'bolt_ready':
+        this.playMicroClick('bolt_ready', pan);
+        break;
+
+      case 'switch_heavy':
+        // 03_switch_click reserved EXCLUSIVELY for heavy Breaker / Fuse Console switches & levers
         this.playBuffer('switch_click', {
-          gain: 0.62,
-          rate: 1.24,
+          gain: 0.76,
+          rate: 0.92,
           pan,
-          duration: 0.28,
-          fadeOut: 0.06,
         });
         break;
 
       case 'paper_pickup': {
         const jitter = 0.96 + Math.random() * 0.08;
         this.playBuffer('paper', {
-          gain: 0.68,
+          gain: 0.66,
           rate: jitter,
           pan,
         });
@@ -542,7 +651,7 @@ class OfflineAudioEngine {
 
       case 'spark_short':
         this.playBuffer('spark_short', {
-          gain: 0.66,
+          gain: 0.64,
           rate: 1.0,
           pan,
         });
@@ -551,7 +660,7 @@ class OfflineAudioEngine {
       case 'spark_long':
       case 'fuse_blow':
         this.playBuffer('spark_long', {
-          gain: 0.82,
+          gain: 0.8,
           rate: id === 'fuse_blow' ? 0.94 : 1.0,
           pan,
         });
@@ -559,10 +668,10 @@ class OfflineAudioEngine {
 
       case 'weight_clink':
         this.playBuffer('metal_lock', {
-          gain: 0.54,
-          rate: 1.24,
+          gain: 0.56,
+          rate: 1.22,
           pan,
-          duration: 0.42,
+          duration: 0.44,
           fadeOut: 0.12,
         });
         break;
@@ -584,7 +693,8 @@ class OfflineAudioEngine {
         break;
 
       case 'blastdoor_open':
-        // Metal unbolting followed immediately by massive steel door moving open
+        this.stopAmbient();
+        this.stopThreatCues();
         this.playBuffer('metal_lock', { gain: 0.72, rate: 0.96, pan });
         this.playBuffer('door_move', {
           gain: 0.84,
@@ -595,19 +705,18 @@ class OfflineAudioEngine {
         break;
 
       case 'door_transition':
-        // Softened steel door shift + 2 natural footsteps (NO synthetic bloops or white noise)
         this.playBuffer('door_move', {
-          gain: 0.36,
+          gain: 0.34,
           rate: 1.08,
-          lowpassHz: 920,
-          duration: 0.85,
+          lowpassHz: 900,
+          duration: 0.82,
           fadeOut: 0.24,
           pan,
         });
         this.playBuffer('steps_pair', {
-          gain: 0.46,
+          gain: 0.44,
           rate: 1.04,
-          lowpassHz: 1650,
+          lowpassHz: 1600,
           delay: 0.14,
           pan,
         });
@@ -615,7 +724,7 @@ class OfflineAudioEngine {
 
       case 'step_walk':
         this.playBuffer('steps_pair', {
-          gain: 0.42,
+          gain: 0.4,
           rate: 1.05,
           duration: 0.55,
           fadeOut: 0.14,
@@ -624,7 +733,6 @@ class OfflineAudioEngine {
         break;
 
       case 'intro_steps':
-        // Urgent sprinting footsteps for Intro Beat 2 corridor chase
         this.playBuffer('heavy_steps', {
           gain: 0.68,
           rate: 1.24,
@@ -635,7 +743,6 @@ class OfflineAudioEngine {
         break;
 
       case 'intro_breath':
-        // Distant/agitated gas-mask breathing during Intro Beat 1 & Beat 2
         this.playBuffer('gas_mask_breath', {
           gain: pan === 0 ? 0.32 : 0.44,
           rate: pan === 0 ? 0.98 : 1.12,
@@ -648,12 +755,10 @@ class OfflineAudioEngine {
         break;
 
       case 'power_drop':
-        // Real crisp electrical short + distant mechanical shutoff (Soft Mode intro)
         this.playBuffer('spark_long', { gain: 0.74, rate: 0.92, pan });
         break;
 
       case 'blastdoor_slam':
-        // Full heavy blast door slamming shut at Intro Beat 3 climax
         this.stopThreatCues();
         this.playBuffer('door_move', {
           gain: 0.92,
@@ -663,7 +768,6 @@ class OfflineAudioEngine {
         break;
 
       case 'lockdown_seal':
-        // Heavy definitive seal on 00:00 timeout
         this.stopThreatCues();
         this.stopAmbient();
         this.playBuffer('door_move', { gain: 0.9, rate: 0.82, pan });
@@ -671,12 +775,11 @@ class OfflineAudioEngine {
         break;
 
       case 'breathing_binaural':
-        // Subtle eerie gas-mask breath behind dirty windows (`room2_genbay`, `room4_office`)
         this.playBuffer('gas_mask_breath', {
-          gain: 0.34,
+          gain: 0.32,
           rate: 0.96,
-          lowpassHz: 1850,
-          duration: 3.6,
+          lowpassHz: 1800,
+          duration: 3.5,
           fadeIn: 0.35,
           fadeOut: 0.75,
           pan,
@@ -686,42 +789,45 @@ class OfflineAudioEngine {
 
       case 'footsteps_stalk':
       case 'threat_approach':
-        // Slow monstrous approaching footsteps (playbackRate 0.82 + lowpass) + gas-mask breathing
+        // Approaching 3.8s crescendo: slow heavy footsteps + gas-mask breathing swelling closer
         this.playBuffer('heavy_steps', {
-          gain: 0.78,
+          gain: 0.36,
+          gainEnd: 0.84,
+          gainRampSec: 3.4,
           rate: 0.82,
-          lowpassHz: 760,
-          pan: -0.58,
-          panEnd: 0.12,
+          lowpassHz: 780,
+          pan: -0.68,
+          panEnd: 0.08,
           panDuration: 3.6,
-          duration: 3.9,
+          duration: 3.95,
           fadeIn: 0.15,
-          fadeOut: 0.35,
+          fadeOut: 0.25,
           trackAsThreat: true,
         });
         this.playBuffer('gas_mask_breath', {
-          gain: 0.52,
+          gain: 0.24,
+          gainEnd: 0.62,
+          gainRampSec: 3.2,
           rate: 0.94,
           lowpassHz: 2100,
-          delay: 0.25,
-          duration: 3.7,
+          delay: 0.2,
+          duration: 3.8,
           fadeIn: 0.2,
-          fadeOut: 0.4,
-          pan: -0.35,
-          panEnd: 0.2,
+          fadeOut: 0.3,
+          pan: -0.45,
+          panEnd: 0.14,
           panDuration: 3.4,
           trackAsThreat: true,
         });
         break;
 
       case 'threat_pass': {
-        // Stereo passing shadow sweep left->right (or right->left when pan < 0) + synced slow heavy footsteps
         this.stopThreatCues();
         const startPan = pan < 0 ? 0.92 : -0.92;
         const endPan = -startPan;
 
         this.playBuffer('pass_by', {
-          gain: 0.86,
+          gain: 0.84,
           rate: 0.94,
           pan: startPan,
           panEnd: endPan,
@@ -731,7 +837,7 @@ class OfflineAudioEngine {
           trackAsThreat: true,
         });
         this.playBuffer('heavy_steps', {
-          gain: 0.54,
+          gain: 0.52,
           rate: 0.82,
           lowpassHz: 680,
           pan: startPan * 0.85,
@@ -746,7 +852,6 @@ class OfflineAudioEngine {
       }
 
       case 'jumpscare_stinger':
-        // Deep low-end roar capped safely through master DynamicsCompressorNode limiter
         this.stopThreatCues();
         this.playBuffer('jumpscare', {
           gain: 0.88,

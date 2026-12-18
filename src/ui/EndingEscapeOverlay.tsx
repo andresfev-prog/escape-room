@@ -49,6 +49,10 @@ export function EndingEscapeOverlay({ activeCase }: EndingEscapeOverlayProps) {
   ).length;
 
   useEffect(() => {
+    audioEngine.stopAmbient();
+    audioEngine.stopIntroMusic(0.05);
+    audioEngine.stopThreatCues();
+
     let rafId = 0;
     const startTs = performance.now();
 

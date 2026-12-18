@@ -14,9 +14,9 @@ interface ClueDiagramProps {
  * 100% Red/Cyan-anaglyph-safe and driven directly by the live session's PhysicsRunConfig.
  */
 export function ClueDiagram({ kind, physicsRun, lightInk }: ClueDiagramProps) {
-  const ink = lightInk ? '#E8E3D8' : '#1B1E21';
-  const muted = lightInk ? '#9EA9B3' : '#4E5459';
-  const accent = lightInk ? '#D8C89E' : '#3A3126';
+  const ink = lightInk ? '#EFECE4' : '#0E1114';
+  const muted = lightInk ? '#B0BAC3' : '#32383E';
+  const accent = lightInk ? '#DFCFA4' : '#2C241B';
   const { difficulty } = physicsRun;
 
   // Standard ANSI zigzag resistor centered horizontally around (cx, cy), spanning 48px wide
@@ -160,56 +160,61 @@ export function ClueDiagram({ kind, physicsRun, lightInk }: ClueDiagramProps) {
       );
     }
 
-    /* NOTE 2A: Ohm's Law & ANSI Zigzag Series/Parallel Resistors */
+    /* NOTE 2A: Ohm's Law & High-Contrast ANSI Zigzag Series/Parallel Resistors */
     case 'ohm_rules':
       return (
-        <svg viewBox="0 0 360 126" className="clue-diagram-svg" role="img" aria-label="Two-slot Series and Parallel ANSI resistor schematic">
+        <svg viewBox="0 0 360 128" className="clue-diagram-svg" role="img" aria-label="Two-slot Series and Parallel ANSI resistor schematic">
           {sharedDefs}
-          <line x1="180" y1="6" x2="180" y2="86" stroke={muted} strokeWidth="0.9" strokeDasharray="3 3" />
+          <line x1="176" y1="6" x2="176" y2="88" stroke={muted} strokeWidth="1" strokeDasharray="3 3" />
 
+          {/* Hand-inked schematic wire geometry */}
           <g filter={`url(#${inkFilterId})`}>
             {/* LEFT: SERIES ZIGZAG RESISTORS */}
-            <text x="90" y="15" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">
-              SERIES: R = R1 + R2
-            </text>
             <path
-              d={`M 16 48 H 36 ${resistorZigzag(60, 48)} H 98 ${resistorZigzag(122, 48)} H 164`}
+              d={`M 14 48 H 34 ${resistorZigzag(58, 48)} H 94 ${resistorZigzag(118, 48)} H 162`}
               fill="none"
               stroke={ink}
-              strokeWidth="2"
+              strokeWidth="2.3"
               strokeLinejoin="round"
               strokeLinecap="round"
             />
-            <circle cx="16" cy="48" r="2.8" fill={ink} />
-            <circle cx="164" cy="48" r="2.8" fill={ink} />
-            <text x="60" y="34" textAnchor="middle" fill={ink} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">R1</text>
-            <text x="122" y="34" textAnchor="middle" fill={ink} fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700">R2</text>
-            {/* Current arrow I -> */}
-            <path d="M74 68 H108 M102 64 L108 68 L102 72" fill="none" stroke={muted} strokeWidth="1.5" strokeLinecap="round" />
-            <text x="90" y="80" textAnchor="middle" fill={muted} fontSize="8.5" fontFamily="var(--font-mono)">SAME CURRENT</text>
+            <circle cx="14" cy="48" r="3" fill={ink} />
+            <circle cx="162" cy="48" r="3" fill={ink} />
+            <path d="M70 67 H106 M100 63 L106 67 L100 71" fill="none" stroke={ink} strokeWidth="1.6" strokeLinecap="round" />
 
             {/* RIGHT: PARALLEL ZIGZAG RESISTORS */}
-            <text x="272" y="12.5" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">
-              PARALLEL (LOWER R)
-            </text>
             <path
-              d={`M 196 53 H 222 M 222 36 V 70 M 222 36 H 248 ${resistorZigzag(272, 36)} H 322 M 222 70 H 248 ${resistorZigzag(272, 70)} H 322 M 322 36 V 70 M 322 53 H 346`}
+              d={`M 192 54 H 218 M 218 39 V 70 M 218 39 H 244 ${resistorZigzag(268, 39)} H 318 M 218 70 H 244 ${resistorZigzag(268, 70)} H 318 M 318 39 V 70 M 318 54 H 346`}
               fill="none"
               stroke={ink}
-              strokeWidth="2"
+              strokeWidth="2.35"
               strokeLinejoin="round"
               strokeLinecap="round"
             />
-            {/* Solder nodes */}
-            <circle cx="222" cy="53" r="2.8" fill={ink} />
-            <circle cx="322" cy="53" r="2.8" fill={ink} />
-            <text x="272" y="25.5" textAnchor="middle" fill={ink} fontSize="8.8" fontFamily="var(--font-mono)" fontWeight="700">R1</text>
-            <text x="272" y="85" textAnchor="middle" fill={ink} fontSize="8.8" fontFamily="var(--font-mono)" fontWeight="700">R2</text>
+            <circle cx="218" cy="54" r="3" fill={ink} />
+            <circle cx="318" cy="54" r="3" fill={ink} />
 
             {/* Hand-ruled Ohm's Law Box */}
-            <path d="M48 93 H312 V120 H48 Z" fill={accent} fillOpacity="0.14" stroke={ink} strokeWidth="1.7" />
-            <path d="M51 96 H309 V117 H51 Z" fill="none" stroke={muted} strokeWidth="0.7" />
-            <text x="180" y="110.5" textAnchor="middle" fill={ink} fontSize="11.2" fontFamily="var(--font-mono)" fontWeight="700">
+            <path d="M40 96 H320 V124 H40 Z" fill={accent} fillOpacity="0.18" stroke={ink} strokeWidth="1.9" />
+            <path d="M43 99 H317 V121 H43 Z" fill="none" stroke={muted} strokeWidth="0.8" />
+          </g>
+
+          {/* Crisp high-contrast formula typography rendered outside displacement filter for mobile clarity */}
+          <g>
+            <text x="88" y="14.5" textAnchor="middle" fill={ink} fontSize="10.4" fontFamily="var(--font-mono)" fontWeight="700">
+              SERIES: R = R1 + R2
+            </text>
+            <text x="58" y="34" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R1</text>
+            <text x="118" y="34" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R2</text>
+            <text x="88" y="81.5" textAnchor="middle" fill={ink} fontSize="9" fontFamily="var(--font-mono)" fontWeight="700">SAME CURRENT</text>
+
+            <text x="268" y="14.5" textAnchor="middle" fill={ink} fontSize="10.2" fontFamily="var(--font-mono)" fontWeight="700">
+              {difficulty === 'junior' ? 'PARALLEL: R = R ÷ 2' : 'PARALLEL: (R1×R2)/(R1+R2)'}
+            </text>
+            <text x="268" y="29" textAnchor="middle" fill={ink} fontSize="9.4" fontFamily="var(--font-mono)" fontWeight="700">R1</text>
+            <text x="268" y="87" textAnchor="middle" fill={ink} fontSize="9.4" fontFamily="var(--font-mono)" fontWeight="700">R2</text>
+
+            <text x="180" y="114" textAnchor="middle" fill={ink} fontSize="11.8" fontFamily="var(--font-mono)" fontWeight="700">
               OHM’S LAW:  I = V ÷ R_total
             </text>
           </g>
@@ -267,19 +272,21 @@ export function ClueDiagram({ kind, physicsRun, lightInk }: ClueDiagramProps) {
               d={`M 20 48 H 56 M 56 26 V 70 M 56 26 H 96 ${resistorZigzag(120, 26)} H 184 M 56 70 H 96 ${resistorZigzag(120, 70)} H 184 M 184 26 V 70 M 184 48 H 216`}
               fill="none"
               stroke={ink}
-              strokeWidth="2"
+              strokeWidth="2.35"
               strokeLinejoin="round"
               strokeLinecap="round"
             />
-            <circle cx="56" cy="48" r="2.8" fill={ink} />
-            <circle cx="184" cy="48" r="2.8" fill={ink} />
-            <text x="120" y="15" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R1 = 6 Ω</text>
-            <text x="120" y="88" textAnchor="middle" fill={ink} fontSize="10" fontFamily="var(--font-mono)" fontWeight="700">R2 = 3 Ω</text>
-            {/* Formula fraction */}
-            <text x="288" y="40" textAnchor="middle" fill={ink} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">R1 × R2</text>
-            <line x1="242" y1="48" x2="334" y2="48" stroke={ink} strokeWidth="2" />
-            <text x="288" y="65" textAnchor="middle" fill={ink} fontSize="11.5" fontFamily="var(--font-mono)" fontWeight="700">R1 + R2</text>
-            <text x="180" y="108" textAnchor="middle" fill={ink} fontSize="10.2" fontFamily="var(--font-mono)" fontWeight="700">
+            <circle cx="56" cy="48" r="3" fill={ink} />
+            <circle cx="184" cy="48" r="3" fill={ink} />
+            <line x1="238" y1="48" x2="338" y2="48" stroke={ink} strokeWidth="2.3" />
+          </g>
+          {/* Crisp high-contrast formula labels */}
+          <g>
+            <text x="120" y="15" textAnchor="middle" fill={ink} fontSize="10.4" fontFamily="var(--font-mono)" fontWeight="700">R1 = 6 Ω</text>
+            <text x="120" y="88" textAnchor="middle" fill={ink} fontSize="10.4" fontFamily="var(--font-mono)" fontWeight="700">R2 = 3 Ω</text>
+            <text x="288" y="40" textAnchor="middle" fill={ink} fontSize="12.2" fontFamily="var(--font-mono)" fontWeight="700">R1 × R2</text>
+            <text x="288" y="66" textAnchor="middle" fill={ink} fontSize="12.2" fontFamily="var(--font-mono)" fontWeight="700">R1 + R2</text>
+            <text x="180" y="108" textAnchor="middle" fill={ink} fontSize="10.8" fontFamily="var(--font-mono)" fontWeight="700">
               EX: (6 × 3) ÷ (6 + 3) = 2.0 Ω
             </text>
           </g>

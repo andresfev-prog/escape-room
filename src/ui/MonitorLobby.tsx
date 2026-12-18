@@ -45,6 +45,13 @@ export function MonitorLobby() {
 
   const activeCase = getCaseById(selectedCaseId);
 
+  // Guarantee total silence of room ambience / intro bed when sitting in MonitorLobby
+  useEffect(() => {
+    audioEngine.stopAmbient();
+    audioEngine.stopIntroMusic(0.08);
+    audioEngine.stopThreatCues();
+  }, []);
+
   // Sync native <dialog> modal state cleanly (Esc / light-dismiss safe)
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -59,7 +66,7 @@ export function MonitorLobby() {
   const handleStart = () => {
     audioEngine.unlock();
     audioEngine.setMuted(audioMuted);
-    audioEngine.play('switch_heavy');
+    audioEngine.play('click_metal');
     startRun();
   };
 

@@ -225,7 +225,137 @@ input:focus-visible {
 }
 
 .silver-glint.glint-clue {
-  --base-op: calc(0.24 + var(--glint-boost, 0) * 0.56);
+  width: 26px;
+  height: 26px;
+  --base-op: calc(0.3 + var(--glint-boost, 0) * 0.68);
+}
+
+.silver-glint.glint-clue .glint-core {
+  inset: 7px;
+  box-shadow: 0 0 11px rgba(240, 244, 248, 0.72);
+}
+
+.silver-glint.glint-clue .glint-flare-h {
+  width: 26px;
+  height: 1.8px;
+}
+
+.silver-glint.glint-clue .glint-flare-v {
+  width: 1.8px;
+  height: 26px;
+}
+
+/* ==================== Physical Collectible Cast-Iron Room Weights ==================== */
+.room-weight-pickup {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  min-block-size: 0;
+  min-inline-size: 0;
+  background: transparent;
+  border: none;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  z-index: 7;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms ease;
+}
+
+.room-weight-pickup:hover {
+  transform: translateY(-2px);
+}
+
+.room-weight-pickup:focus-visible {
+  outline: 1.5px dashed rgba(216, 200, 158, 0.85);
+  outline-offset: 2px;
+}
+
+.room-weight-pickup.is-debug {
+  border: 1.5px dashed rgba(216, 200, 158, 0.9);
+  background: rgba(216, 200, 158, 0.12);
+}
+
+.room-weight-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: brightness(var(--weight-brightness, 0.75)) drop-shadow(0 5px 7px rgba(0, 0, 0, 0.78));
+  transition: filter 160ms ease;
+  pointer-events: none;
+}
+
+.weight-warm-glint {
+  position: absolute;
+  left: 52%;
+  top: 29%;
+  width: 28px;
+  height: 28px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  --w-op: calc(0.36 + var(--glint-boost, 0) * 0.64);
+  opacity: var(--w-op);
+  animation: weightWarmGlint var(--glint-duration, 3.6s) ease-in-out var(--glint-delay, 0s) infinite;
+}
+
+.weight-glint-core {
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--glint-bone, #e2ddd2) 0%,
+    var(--glint-amber, #d8c89e) 50%,
+    rgba(216, 200, 158, 0) 100%
+  );
+  box-shadow: 0 0 12px rgba(216, 200, 158, 0.75);
+}
+
+.weight-glint-flare-h,
+.weight-glint-flare-v {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(
+    90deg,
+    rgba(216, 200, 158, 0) 0%,
+    var(--glint-bone, #ece8df) 50%,
+    rgba(216, 200, 158, 0) 100%
+  );
+}
+
+.weight-glint-flare-h {
+  width: 28px;
+  height: 2px;
+}
+
+.weight-glint-flare-v {
+  width: 2px;
+  height: 28px;
+  background: linear-gradient(
+    180deg,
+    rgba(216, 200, 158, 0) 0%,
+    var(--glint-bone, #ece8df) 50%,
+    rgba(216, 200, 158, 0) 100%
+  );
+}
+
+@keyframes weightWarmGlint {
+  0%,
+  64%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.68);
+    opacity: calc(var(--w-op) * 0.4);
+  }
+  80% {
+    transform: translate(-50%, -50%) scale(1.22);
+    opacity: min(1, calc(var(--w-op) * 1.45 + 0.16));
+  }
+  90% {
+    transform: translate(-50%, -50%) scale(0.88);
+    opacity: calc(var(--w-op) * 0.72);
+  }
 }
 
 .glint-core {
@@ -936,6 +1066,33 @@ dialog.setup-modal-dialog[open] {
   font-size: 0.88rem;
 }
 
+.hud-weights-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: var(--target-size);
+  padding: 0.26rem 0.54rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--amber-muted);
+  background: rgba(16, 19, 23, 0.84);
+  border: 1px solid rgba(216, 200, 158, 0.44);
+  white-space: nowrap;
+}
+
+.hud-weights-chip.is-complete {
+  color: var(--phosphor-soft);
+  border-color: rgba(183, 206, 190, 0.52);
+}
+
+.hud-weights-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
 .closeup-title-chip {
   display: flex;
   flex-direction: column;
@@ -966,10 +1123,36 @@ dialog.setup-modal-dialog[open] {
   width: 100%;
   height: 100%;
   pointer-events: auto;
+  transition: filter 260ms ease, opacity 260ms ease;
 }
 
 .closeup-mount-layer.is-debug {
   border: 2px dashed var(--mount-accent, #d8c89e);
+}
+
+.closeup-mount-layer.is-darkened {
+  filter: brightness(0.14) saturate(0.45);
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+/* Deep blackout veil over machine close-up when player kills flashlight during a threat (below passing shadow z-index 16 & HUD z-index 20) */
+.closeup-blackout-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  background: radial-gradient(circle at 50% 50%, rgba(4, 6, 8, 0.72) 0%, rgba(2, 3, 5, 0.94) 100%);
+  pointer-events: none;
+  animation: blackoutFadeIn 220ms ease-out;
+}
+
+@keyframes blackoutFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .machine-svg-overlay {
@@ -987,6 +1170,22 @@ dialog.setup-modal-dialog[open] {
 
 .svg-interactive-control:focus-visible {
   filter: drop-shadow(0 0 6px rgba(226, 221, 210, 0.9));
+}
+
+.cw-release-ready {
+  animation: cwReleasePulse 1.15s ease-in-out infinite;
+}
+
+@keyframes cwReleasePulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 5px rgba(216, 200, 158, 0.52));
+    opacity: 0.94;
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(226, 221, 210, 0.95));
+    opacity: 1;
+  }
 }
 
 .ammeter-needle-pivot {
@@ -1339,7 +1538,7 @@ dialog.setup-modal-dialog[open] {
 }
 
 .ink-paper {
-  color: #1c1f22;
+  color: #111417;
 }
 
 .ink-blueprint {
@@ -2158,6 +2357,7 @@ dialog.setup-modal-dialog[open] {
   }
 
   .hud-btn,
+  .hud-weights-chip,
   .staff-reset-plate {
     min-block-size: 34px;
     font-size: 0.62rem;

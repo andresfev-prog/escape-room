@@ -166,7 +166,7 @@ export function FuseConsoleView({
       return;
     }
     if (slots[slotIdx]) {
-      audioEngine.play('click_metal');
+      audioEngine.play('fuse_insert');
       onSetSlot(slotIdx, null);
     }
   };
@@ -188,6 +188,9 @@ export function FuseConsoleView({
       return;
     }
 
+    // Heavy load lever click reserved exclusively for power switches / ENGAGE LOAD
+    audioEngine.play('switch_heavy');
+
     const rEq = computeTwoSlotResistance(c1.ohms, c2.ohms, mode);
     const current = config.sourceVoltage / rEq;
     setNeedleAmps(current);
@@ -203,7 +206,6 @@ export function FuseConsoleView({
     }
 
     if (current < config.targetCurrent) {
-      audioEngine.play('click_metal');
       setScreenStatus(`WEAK: ${current.toFixed(1)} A (NEED ${config.targetCurrent.toFixed(1)} A)`);
       onStatusChange(
         `UNDERLOAD (${current.toFixed(1)} A) — Lower total resistance to raise current.`

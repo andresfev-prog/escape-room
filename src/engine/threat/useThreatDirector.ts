@@ -4,9 +4,14 @@ import { useGameStore } from '../state/gameStore';
 import { preloadSceneTexturePair } from '../renderer/proceduralScenes';
 import { audioEngine } from '../audio/OfflineAudioEngine';
 
-const WARNING_WINDOW_MS = 4000;
+/** Real 3.8s approaching footsteps & breathing crescendo before shadow crossing */
+const WARNING_WINDOW_MS = 3800;
 const PASSING_DURATION_MS = 3050;
-const MIN_PASS_GAP_SEC = 70;
+/** Mandatory cooldown (115-135s) after successful evasion -> paced 2-3 encounters per 10:00 run */
+const EVASION_COOLDOWN_MIN_SEC = 115;
+const EVASION_COOLDOWN_SPAN_SEC = 21;
+/** Grace period after closing Field Notes before any attack can trigger */
+const FIELD_NOTES_GRACE_MS = 4000;
 
 export interface ThreatDirectorApi {
   /** Electromagnetic flicker multiplier during active warning/passing */
@@ -26,9 +31,10 @@ export interface ThreatDirectorApi {
 /**
  * Coordinates Horror Mode vs. Soft Mode threat escalation:
  * - Soft Mode: ZERO enemy spawns, ZERO jumpscares, ZERO time penalties.
- * - Horror Mode: Window stalking in Gen Bay & Archive Office, noise/time-driven
- *   "KILL YOUR FLASHLIGHT" survival event, 2-frame 3D jumpscare, and Checkpoint Recovery
- *   enforcing a strict 90s post-attack cooldown.
+ * - Horror Mode: Human-scale window stalking in Gen Bay & Archive Office, paced 2-3
+ *   "KILL YOUR FLASHLIGHT" survival encounters per 10:00 run (115-135s cooldown after
+ *   every successful evasion, 90s cooldown after jumpscare recovery, NEVER during Field Notes
+ *   + 4s post-close grace window, full 3.8s approaching audio crescendo before passing).
  */
 export function useThreatDirector(
   activeCase: CaseManifest,
@@ -39,6 +45,7 @@ export function useThreatDirector(
     intensity,
     currentRoomId,
     activeCloseupId,
+    fieldNotesOpen,
     flashlightOn,
     noiseMeter,
     remainingSec,
@@ -48,6 +55,7 @@ export function useThreatDirector(
     threatPhase,
     setThreatPhase,
     setStalkRoomId,
+    setEncounterCooldown,
     isAttackOnCooldown,
     resetNoiseMeter,
     toggleFlashlight,
@@ -58,13 +66,22 @@ export function useThreatDirector(
   const [threatStripMessage, setThreatStripMessage] = useState<string | null>(null);
   const [passDirection, setPassDirection] = useState<1 | -1>(1);
 
-  const lastEventElapsedRef = useRef<number>(-999);
   const warningTimerRef = useRef<number | null>(null);
   const passingTimerRef = useRef<number | null>(null);
   const flickerRafRef = useRef<number | null>(null);
   const nextPassDirRef = useRef<1 | -1>(1);
+  const prevNotesOpenRef = useRef(fieldNotesOpen);
+  const notesClosedAtMsRef = useRef<number>(0);
   const flashlightRef = useRef(flashlightOn);
   flashlightRef.current = flashlightOn;
+
+  // Track exact moment Field Notes closes to enforce mandatory 4s post-reading grace period
+  useEffect(() => {
+    if (prevNotesOpenRef.current && !fieldNotesOpen) {
+      notesClosedAtMsRef.current = performance.now();
+    }
+    prevNotesOpenRef.current = fieldNotesOpen;
+  }, [fieldNotesOpen]);
 
   const clearTimers = useCallback(() => {
     if (warningTimerRef.current !== null) {
@@ -131,11 +148,15 @@ export function useThreatDirector(
       setThreatPhase('calm');
       setThreatStripMessage(null);
       resetNoiseMeter();
+      // Mandatory 115-135s cooldown after EVERY successful evasion (paced 2-3 events per 10:00)
+      const evasionCooldown =
+        EVASION_COOLDOWN_MIN_SEC + Math.floor(Math.random() * EVASION_COOLDOWN_SPAN_SEC);
+      setEncounterCooldown(evasionCooldown);
       onReliefMessage('Footsteps fading into the corridor... safe to turn flashlight back on.');
     }, PASSING_DURATION_MS);
-  }, [clearTimers, setThreatPhase, resetNoiseMeter, onReliefMessage]);
+  }, [clearTimers, setThreatPhase, resetNoiseMeter, setEncounterCooldown, onReliefMessage]);
 
-  // Start the "KILL YOUR FLASHLIGHT" warning event (Horror Mode only)
+  // Start the full 3.8s "KILL YOUR FLASHLIGHT" warning crescendo (Horror Mode only)
   const beginFlashlightWarning = useCallback(
     (bypassCooldown = false) => {
       const st = useGameStore.getState();
@@ -143,32 +164,42 @@ export function useThreatDirector(
         return;
       }
       if (st.threatPhase !== 'calm' && st.threatPhase !== 'stalking') return;
-      if (!bypassCooldown && st.isAttackOnCooldown()) return;
+      // Never start an attack while Field Notes is open (nor during 4s post-close grace period)
+      if (!bypassCooldown) {
+        if (st.fieldNotesOpen) return;
+        if (performance.now() - notesClosedAtMsRef.current < FIELD_NOTES_GRACE_MS) return;
+        if (st.isAttackOnCooldown()) return;
+      } else if (st.fieldNotesOpen) {
+        return;
+      }
 
       clearTimers();
-      const elapsed = activeCase.durationSec - st.remainingSec;
-      lastEventElapsedRef.current = elapsed;
-
       setStalkRoomId(null);
       setThreatPhase('warning');
-      setThreatStripMessage('SOMETHING IS APPROACHING — TURN OFF FLASHLIGHT (LIGHT / F)');
+      setThreatStripMessage(
+        flashlightRef.current
+          ? 'SOMETHING IS APPROACHING — TURN OFF FLASHLIGHT (LIGHT / F)'
+          : 'FOOTSTEPS DRAWING CLOSER — STAY IN THE DARK...'
+      );
       audioEngine.play('threat_approach');
 
-      // Electromagnetic light flicker loop during warning phase
+      // Electromagnetic light flicker loop during the full 3.8s approach crescendo
       const startTs = performance.now();
       const animateFlicker = (now: number) => {
         const t = (now - startTs) / 1000;
         const pulse =
           Math.sin(t * 24) * Math.sin(t * 7.3) > 0.35
-            ? 0.22
+            ? 0.2
             : 0.92 + Math.sin(t * 15) * 0.14;
         setFlickerOverride(pulse);
-        setWarningShake(Math.min(0.24, t * 0.06));
+        setWarningShake(Math.min(0.24, t * 0.065));
         flickerRafRef.current = requestAnimationFrame(animateFlicker);
       };
       flickerRafRef.current = requestAnimationFrame(animateFlicker);
 
-      // End of 4.0s grace window: if flashlight is STILL ON -> Jumpscare!
+      // End of full 3.8s approach buildup:
+      // - Flashlight OFF -> enemy sweeps harmlessly past in darkness (`passing`)
+      // - Flashlight ON  -> instant 3D Stereoscopic Jumpscare!
       warningTimerRef.current = window.setTimeout(() => {
         if (useGameStore.getState().threatPhase !== 'warning') return;
         if (flashlightRef.current) {
@@ -182,23 +213,26 @@ export function useThreatDirector(
         }
       }, WARNING_WINDOW_MS);
     },
-    [activeCase.durationSec, clearTimers, setStalkRoomId, setThreatPhase, startPassingPhase]
+    [clearTimers, setStalkRoomId, setThreatPhase, startPassingPhase]
   );
 
-  // React immediately when player toggles flashlight during `warning` or `passing`
+  // React to flashlight toggles during `warning` (update tension strip while preserving full 3.8s buildup)
+  // and during `passing` (turning light BACK ON while entity is right in front -> Jumpscare!)
   useEffect(() => {
     if (intensity !== 'horror') return;
 
-    if (threatPhase === 'warning' && !flashlightOn) {
-      // Player killed flashlight within the grace window -> enter 2.9s darkness pass!
-      startPassingPhase();
+    if (threatPhase === 'warning') {
+      setThreatStripMessage(
+        flashlightOn
+          ? 'SOMETHING IS APPROACHING — TURN OFF FLASHLIGHT (LIGHT / F)'
+          : 'FOOTSTEPS DRAWING CLOSER — STAY IN THE DARK...'
+      );
     } else if (threatPhase === 'passing' && flashlightOn) {
-      // Turned flashlight back ON while entity was right in front of them -> Jumpscare!
       clearTimers();
       setThreatStripMessage(null);
       setThreatPhase('jumpscare');
     }
-  }, [intensity, threatPhase, flashlightOn, clearTimers, setThreatPhase, startPassingPhase]);
+  }, [intensity, threatPhase, flashlightOn, clearTimers, setThreatPhase]);
 
   // Clean up flicker/messages whenever leaving warning/passing or game ends
   useEffect(() => {
@@ -224,6 +258,7 @@ export function useThreatDirector(
       intensity !== 'horror' ||
       escaped ||
       timedOut ||
+      fieldNotesOpen ||
       activeCloseupId !== null ||
       threatPhase !== 'calm'
     ) {
@@ -242,7 +277,6 @@ export function useThreatDirector(
       return;
     }
 
-    // Appear behind the frosted window with high probability after noise or mid-run
     const shouldAppear = noiseMeter >= 0.24 || (elapsed >= 35 && Math.random() < 0.65);
     if (shouldAppear) {
       setStalkRoomId(room.id);
@@ -254,12 +288,13 @@ export function useThreatDirector(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentRoomId, activeCloseupId, screen, intensity]);
 
-  // Automatic Noise + Time Escalation Monitor (Horror Mode only; never during cooldown)
+  // Automatic Noise + Time Escalation Monitor (paced to 2-3 tense encounters per 10:00 run)
   useEffect(() => {
     if (
       screen !== 'explore' ||
       intensity !== 'horror' ||
       portraitPaused ||
+      fieldNotesOpen ||
       escaped ||
       timedOut ||
       threatPhase !== 'calm'
@@ -267,25 +302,26 @@ export function useThreatDirector(
       return;
     }
 
+    if (performance.now() - notesClosedAtMsRef.current < FIELD_NOTES_GRACE_MS) return;
     if (isAttackOnCooldown()) return;
 
     const elapsed = activeCase.durationSec - remainingSec;
-    const sinceLastEvent = elapsed - lastEventElapsedRef.current;
 
-    // 1. Trigger from accumulated loud machine errors (2 loud faults = ~0.56+)
-    if (noiseMeter >= 0.54 && sinceLastEvent >= 35) {
+    // 1. Trigger from accumulated loud machine errors (2 loud faults = ~0.58+)
+    if (noiseMeter >= 0.56 && elapsed >= 45) {
       beginFlashlightWarning(false);
       return;
     }
 
-    // 2. Controlled tension beat mid-run so quiet players still experience suspense
-    if (elapsed >= 120 && sinceLastEvent >= MIN_PASS_GAP_SEC && elapsed % 45 === 0) {
+    // 2. Paced ambient tension beat (~2.5 min in, then governed by 115-135s cooldown -> 2-3 total)
+    if (elapsed >= 145 && elapsed % 40 === 0) {
       beginFlashlightWarning(false);
     }
   }, [
     screen,
     intensity,
     portraitPaused,
+    fieldNotesOpen,
     escaped,
     timedOut,
     threatPhase,

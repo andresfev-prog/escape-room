@@ -18,6 +18,9 @@ export function TopDiegeticBar() {
     difficulty,
     intensity,
     collectedClueIds,
+    collectedWeightIds,
+    counterweightHudRevealed,
+    physicsRun,
     threatPhase,
     toggleAnaglyph,
     toggleFlashlight,
@@ -29,6 +32,8 @@ export function TopDiegeticBar() {
   const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
   const isLowTime = remainingSec <= 60;
   const urgentKillLight = threatPhase === 'warning' && flashlightOn;
+  const collectedWeightsCount = collectedWeightIds.length;
+  const totalWeightsCount = physicsRun.counterweight.trayWeights.length;
 
   return (
     <header className="diegetic-hud-top">
@@ -37,6 +42,7 @@ export function TopDiegeticBar() {
           label="UNIT-B4"
           onReset={() => {
             audioEngine.stopAmbient();
+            audioEngine.stopThreatCues();
             staffReset();
           }}
         />
@@ -51,6 +57,30 @@ export function TopDiegeticBar() {
       </div>
 
       <div className="hud-cluster hud-right">
+        {counterweightHudRevealed && (
+          <span
+            className={`hud-weights-chip ${collectedWeightsCount >= totalWeightsCount ? 'is-complete' : ''}`}
+            data-hud-weights="true"
+            aria-label={`Counterweights collected: ${collectedWeightsCount} of ${totalWeightsCount}`}
+            title={`Counterweights collected (${collectedWeightsCount}/${totalWeightsCount})`}
+          >
+            <svg className="hud-weights-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="3.6" r="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              <path
+                d="M 4.4 6.2 H 11.6 L 13.4 13.8 H 2.6 Z"
+                fill="currentColor"
+                fillOpacity="0.22"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>
+              {collectedWeightsCount}/{totalWeightsCount}
+            </span>
+          </span>
+        )}
+
         <button
           type="button"
           className={`hud-btn ${collectedClueIds.length > 0 ? 'is-lit' : ''}`}
