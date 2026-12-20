@@ -1,9 +1,12 @@
-import type { ClueDiagramKind } from '../../cases/types';
+import type { BiologyClueDiagramKind, ClueDiagramKind } from '../../cases/types';
 import type { PhysicsRunConfig } from '../../cases/physics-blackout/rngGenerator';
+import type { BiologyRunConfig } from '../../cases/biology-outbreak/rngGenerator';
+import { BioClueDiagram } from '../../cases/biology-outbreak/BioClueDiagrams';
 
 interface ClueDiagramProps {
   kind: ClueDiagramKind;
   physicsRun: PhysicsRunConfig;
+  biologyRun?: BiologyRunConfig;
   /** Light ink on blueprint / readable view; dark graphite ink on parchment paper */
   lightInk: boolean;
 }
@@ -11,9 +14,19 @@ interface ClueDiagramProps {
 /**
  * Hand-inked technical engineering drafting schematics (ANSI/IEC zigzag resistors,
  * knife-switch contacts, solder nodes, dimension extension arrows, and cast-iron cross-hatching).
- * 100% Red/Cyan-anaglyph-safe and driven directly by the live session's PhysicsRunConfig.
+ * Delegates Phase 2 Biology diagrams (`bio_*`) to BioClueDiagram.
  */
-export function ClueDiagram({ kind, physicsRun, lightInk }: ClueDiagramProps) {
+export function ClueDiagram({ kind, physicsRun, biologyRun, lightInk }: ClueDiagramProps) {
+  if (kind.startsWith('bio_') && biologyRun) {
+    return (
+      <BioClueDiagram
+        kind={kind as BiologyClueDiagramKind}
+        biologyRun={biologyRun}
+        lightInk={lightInk}
+      />
+    );
+  }
+
   const ink = lightInk ? '#EFECE4' : '#0E1114';
   const muted = lightInk ? '#B0BAC3' : '#32383E';
   const accent = lightInk ? '#DFCFA4' : '#2C241B';

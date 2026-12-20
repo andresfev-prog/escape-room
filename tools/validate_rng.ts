@@ -120,8 +120,17 @@ function validateSuite(difficulty: Difficulty, count: number): void {
   }
 }
 
+import { validateBiologySuite } from './validate_biology_rng.ts';
+
 validateSuite('junior', 100);
 validateSuite('senior', 100);
 console.log(
-  'PASS: 100 Junior seeds + 100 Senior seeds (200/200) mathematically verified (anti-mirror + non-solo initial weight + room placements).'
+  'PASS [Physics]: 100 Junior + 100 Senior seeds (200/200) verified (anti-mirror + non-solo initial weight + room placements).'
 );
+
+validateBiologySuite('junior', 100);
+validateBiologySuite('senior', 100);
+console.log(
+  'PASS [Biology]: 100 Junior + 100 Senior seeds (200/200) verified (integer-tenths NaCl, Senior 20:10 contamination trap, mRNA 4-codon mutation, Kirby-Bauer anti-size trap).'
+);
+console.log('ALL SUITES PASS: 400/400 seeds verified.');

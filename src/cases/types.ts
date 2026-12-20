@@ -38,10 +38,10 @@ export interface NormalizedPoint {
 
 export interface RoomHotspot {
   id: string;
-  kind: 'door' | 'puzzle' | 'clue' | 'inspect';
+  kind: 'door' | 'puzzle' | 'clue' | 'inspect' | 'action';
   /** Accessible / subtle contextual label */
   label: string;
-  /** Internal target id (roomId, puzzleId, or clueId) */
+  /** Internal target id (roomId, puzzleId, clueId, or custom action id) */
   targetId: string;
   /** Position in full panoramic UV coordinates [0..1] */
   rect: NormalizedRect;
@@ -89,7 +89,7 @@ export interface MachineCloseupDefinition {
 
 export type CluePaperStyle = 'paper_torn' | 'blueprint' | 'logcard';
 
-export type ClueDiagramKind =
+export type PhysicsClueDiagramKind =
   | 'series_parallel'
   | 'breaker_log'
   | 'ohm_rules'
@@ -97,6 +97,17 @@ export type ClueDiagramKind =
   | 'senior_parallel'
   | 'torque_rule'
   | 'weight_blueprint';
+
+export type BiologyClueDiagramKind =
+  | 'bio_breach_protocol'
+  | 'bio_osmosis_cells'
+  | 'bio_buffer_log'
+  | 'bio_dna_rules'
+  | 'bio_codon_sheet'
+  | 'bio_kirby_bauer'
+  | 'bio_breakpoints';
+
+export type ClueDiagramKind = PhysicsClueDiagramKind | BiologyClueDiagramKind;
 
 export interface ClueVariantCopy {
   heading: string;
@@ -141,6 +152,8 @@ export interface ThreatBalanceConfig {
   jumpscareFrames: SceneAssetPair[];
   /** Transparent silhouette overlay for window stalking (Phase 1) */
   stalkSilhouetteImage?: string;
+  /** Optional alternate pose silhouette for window stalking */
+  stalkSilhouetteAltImage?: string;
   /** Transparent motion-blur pass overlay during flashlight-off event (Phase 2) */
   passShadowImage?: string;
 }
@@ -176,6 +189,12 @@ export interface CaseManifest {
   phase: 1 | 2 | 3;
   discipline: 'Physics' | 'Biology' | 'Chemistry';
   code: string;
+  /** Short sector tag for Lobby/HUD/Defeat/Escape (e.g. "SUB-LEVEL B4", "BIO-CONTAINMENT C2") */
+  sectorTag?: string;
+  /** Compact unit code for top-left StaffResetHold (e.g. "UNIT-B4", "UNIT-C2") */
+  unitTag?: string;
+  /** Final puzzle ID that triggers immediate escape (undefined when escape requires an extra room action) */
+  finalPuzzleId?: string;
   title: string;
   subtitle: string;
   status: CaseStatus;
@@ -183,9 +202,11 @@ export interface CaseManifest {
   startingRoomId: string;
   lobbyScene: SceneAssetPair;
   endingScene?: SceneAssetPair;
+  /** Optional 2-shot ending sequence (e.g. Biology press button -> open door stairs) */
+  endingSequenceScenes?: SceneAssetPair[];
   endingCaption?: string;
   intro?: IntroSequenceConfig;
-  calibration: PuzzleCalibration;
+  calibration?: PuzzleCalibration;
   threat: ThreatBalanceConfig;
   rooms: RoomDefinition[];
   closeups: MachineCloseupDefinition[];

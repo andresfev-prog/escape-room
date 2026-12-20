@@ -1,0 +1,682 @@
+{
+  "id": "biology-outbreak",
+  "phase": 2,
+  "discipline": "Biology",
+  "code": "EXP-02 // BIO-CONTAINMENT C2",
+  "sectorTag": "BIO-CONTAINMENT C2",
+  "unitTag": "UNIT-C2",
+  "title": "The Dormant Strain",
+  "subtitle": "Cell Osmosis · DNA Base Pairing · Antibiotic Resistance",
+  "status": "playable",
+  "durationSec": 600,
+  "startingRoomId": "bio_room1_airlock",
+  "lobbyScene": {
+    "rgb": "./assets/cases/biology-outbreak/bio_01_lobby_rgb.webp",
+    "depth": "./assets/cases/biology-outbreak/bio_01_lobby_depth.webp",
+    "aspect": "16:9",
+    "convergencePlane": 0.45,
+    "maxStereoSeparation": 0.014
+  },
+  "endingScene": {
+    "rgb": "./assets/cases/biology-outbreak/bio_16c_ending_escape_rgb.webp",
+    "depth": "./assets/cases/biology-outbreak/bio_16c_ending_escape_depth.webp",
+    "aspect": "16:9",
+    "convergencePlane": 0.44,
+    "maxStereoSeparation": 0.015
+  },
+  "endingSequenceScenes": [
+    {
+      "rgb": "./assets/cases/biology-outbreak/bio_16b_ending_press_button_rgb.webp",
+      "depth": "./assets/cases/biology-outbreak/bio_16b_ending_press_button_depth.webp",
+      "aspect": "16:9",
+      "convergencePlane": 0.48,
+      "maxStereoSeparation": 0.014
+    },
+    {
+      "rgb": "./assets/cases/biology-outbreak/bio_16c_ending_escape_rgb.webp",
+      "depth": "./assets/cases/biology-outbreak/bio_16c_ending_escape_depth.webp",
+      "aspect": "16:9",
+      "convergencePlane": 0.44,
+      "maxStereoSeparation": 0.015
+    }
+  ],
+  "endingCaption": "Strain C2 neutralized. Airlock unsealed — you escaped Bio-Containment C2.",
+  "intro": {
+    "skipUnlockMs": 2000,
+    "beats": [
+      {
+        "id": "bio_intro_tank",
+        "durationMs": 5400,
+        "sceneKey": "custom",
+        "scene": {
+          "rgb": "./assets/cases/biology-outbreak/bio_13_intro_01_rgb.webp",
+          "depth": "./assets/cases/biology-outbreak/bio_13_intro_01_depth.webp",
+          "aspect": "16:9",
+          "convergencePlane": 0.44,
+          "maxStereoSeparation": 0.016
+        },
+        "zoomFrom": 1.0,
+        "zoomTo": 1.13,
+        "zoomFocus": [0.4, 0.44],
+        "captionHorror": "Bio-Containment C2. Stasis cylinder ruptured — Specimen C2 is loose!",
+        "captionSoft": "Bio-Containment C2. Stasis cylinder containment failure detected."
+      },
+      {
+        "id": "bio_intro_bulkhead",
+        "durationMs": 5400,
+        "sceneKey": "custom",
+        "scene": {
+          "rgb": "./assets/cases/biology-outbreak/bio_14_intro_02_rgb.webp",
+          "depth": "./assets/cases/biology-outbreak/bio_14_intro_02_depth.webp",
+          "aspect": "16:9",
+          "convergencePlane": 0.45,
+          "maxStereoSeparation": 0.016
+        },
+        "zoomFrom": 1.04,
+        "zoomTo": 1.14,
+        "zoomFocus": [0.64, 0.44],
+        "captionHorror": "It's hammering the observation glass! Retreat to the decontamination airlock!",
+        "captionSoft": "Sector bulkheads locking down. Retreat to the decontamination airlock.",
+        "cameraBob": true
+      },
+      {
+        "id": "bio_intro_airlock",
+        "durationMs": 6200,
+        "sceneKey": "custom",
+        "scene": {
+          "rgb": "./assets/cases/biology-outbreak/bio_15_intro_03_rgb.webp",
+          "depth": "./assets/cases/biology-outbreak/bio_15_intro_03_depth.webp",
+          "aspect": "16:9",
+          "convergencePlane": 0.46,
+          "maxStereoSeparation": 0.014
+        },
+        "afterSlamSceneKey": "startingRoom",
+        "zoomFrom": 1.0,
+        "zoomTo": 1.06,
+        "zoomFocus": [0.58, 0.5],
+        "captionHorror": "PA ALERT: Exit airlock sealed. Equip Level-4 PPE suit from the Airlock cabinet immediately!",
+        "captionSoft": "PA ALERT: Exit airlock sealed. Equip Level-4 PPE suit from the Airlock cabinet!",
+        "doorSlamImpact": true,
+        "doorSlamAtMs": 2200
+      }
+    ],
+    "softBeats": [
+      {
+        "id": "bio_soft_breach",
+        "durationMs": 4200,
+        "sceneKey": "custom",
+        "scene": {
+          "rgb": "./assets/cases/biology-outbreak/bio_15_intro_03_rgb.webp",
+          "depth": "./assets/cases/biology-outbreak/bio_15_intro_03_depth.webp",
+          "aspect": "16:9",
+          "convergencePlane": 0.46,
+          "maxStereoSeparation": 0.014
+        },
+        "zoomFrom": 1.05,
+        "zoomTo": 1.0,
+        "zoomFocus": [0.54, 0.46],
+        "captionHorror": "Bio-Containment C2. Airborne bio-breach triggered automatic exit lockdown.",
+        "captionSoft": "Bio-Containment C2. Airborne bio-breach triggered automatic exit lockdown."
+      },
+      {
+        "id": "bio_soft_ppe",
+        "durationMs": 4800,
+        "sceneKey": "startingRoom",
+        "zoomFrom": 1.03,
+        "zoomTo": 1.0,
+        "zoomFocus": [0.46, 0.48],
+        "captionHorror": "PA ALERT: Equip Level-4 PPE suit from the cabinet, synthesize antidote, and purge HEPA vents.",
+        "captionSoft": "PA ALERT: Equip Level-4 PPE suit from the cabinet, synthesize antidote, and purge HEPA vents.",
+        "doorSlamImpact": true,
+        "doorSlamAtMs": 140
+      }
+    ]
+  },
+  "threat": {
+    "checkpointPenaltySec": {
+      "junior": 20,
+      "senior": 30
+    },
+    "attackCooldownSec": 90,
+    "flashlightReactionSec": 3.5,
+    "stalkSilhouetteImage": "./assets/cases/biology-outbreak/bio_09a_enemy_stalk.webp",
+    "stalkSilhouetteAltImage": "./assets/cases/biology-outbreak/bio_09b_enemy_stalk_alt.webp",
+    "passShadowImage": "./assets/cases/biology-outbreak/bio_10_enemy_pass.webp",
+    "jumpscareFrames": [
+      {
+        "rgb": "./assets/cases/biology-outbreak/bio_11_jumpscare_01_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_11_jumpscare_01_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.42,
+        "maxStereoSeparation": 0.024
+      },
+      {
+        "rgb": "./assets/cases/biology-outbreak/bio_12_jumpscare_02_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_12_jumpscare_02_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.36,
+        "maxStereoSeparation": 0.032
+      }
+    ]
+  },
+  "rooms": [
+    {
+      "id": "bio_room1_airlock",
+      "code": "SECTOR C2-01",
+      "title": "Bio-Airlock",
+      "ambientHint": "Equip Level-4 PPE suit left. HEPA purge panel right.",
+      "scene": {
+        "rgb": "./assets/cases/biology-outbreak/bio_02a_room1_airlock_suit_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_02a_room1_airlock_suit_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.45,
+        "maxStereoSeparation": 0.013
+      },
+      "initialPan": 0.5,
+      "exits": {
+        "left": "bio_room2_wetlab",
+        "right": "bio_room4_microlab"
+      },
+      "supportsStalking": false,
+      "hotspots": [
+        {
+          "id": "hs_bio_airlock_to_wetlab",
+          "kind": "door",
+          "label": "Wet Lab Corridor",
+          "targetId": "bio_room2_wetlab",
+          "rect": { "x": 0.01, "y": 0.2, "w": 0.13, "h": 0.68 },
+          "glintPoint": { "x": 0.075, "y": 0.54 },
+          "directionHint": "left"
+        },
+        {
+          "id": "hs_bio_clue_0a",
+          "kind": "clue",
+          "label": "C2 Breach Protocol Log",
+          "targetId": "bio_clue_0a_breach_log",
+          "rect": { "x": 0.205, "y": 0.44, "w": 0.068, "h": 0.15 },
+          "glintPoint": { "x": 0.24, "y": 0.515 }
+        },
+        {
+          "id": "hs_bio_ppe_cabinet",
+          "kind": "action",
+          "label": "Level-4 PPE Suit Cabinet",
+          "targetId": "bio_equip_ppe",
+          "rect": { "x": 0.285, "y": 0.27, "w": 0.125, "h": 0.525 },
+          "glintPoint": { "x": 0.372, "y": 0.51 }
+        },
+        {
+          "id": "hs_bio_exit_door",
+          "kind": "action",
+          "label": "Sealed Airlock Exit Door",
+          "targetId": "bio_airlock_door",
+          "rect": { "x": 0.44, "y": 0.365, "w": 0.115, "h": 0.295 },
+          "glintPoint": { "x": 0.498, "y": 0.51 }
+        },
+        {
+          "id": "hs_bio_exit_button",
+          "kind": "action",
+          "label": "Exit Release Button",
+          "targetId": "bio_exit_button",
+          "rect": { "x": 0.556, "y": 0.47, "w": 0.042, "h": 0.1 },
+          "glintPoint": { "x": 0.571, "y": 0.52 }
+        },
+        {
+          "id": "hs_bio_vent_purge",
+          "kind": "puzzle",
+          "label": "HEPA Vent Purge Console",
+          "targetId": "vent_purge_console",
+          "rect": { "x": 0.6, "y": 0.305, "w": 0.068, "h": 0.445 },
+          "glintPoint": { "x": 0.632, "y": 0.515 },
+          "directionHint": "center"
+        },
+        {
+          "id": "hs_bio_airlock_to_microlab",
+          "kind": "door",
+          "label": "Microbiology Lab Corridor",
+          "targetId": "bio_room4_microlab",
+          "rect": { "x": 0.86, "y": 0.2, "w": 0.13, "h": 0.68 },
+          "glintPoint": { "x": 0.925, "y": 0.54 },
+          "directionHint": "right"
+        }
+      ]
+    },
+    {
+      "id": "bio_room2_wetlab",
+      "code": "SECTOR C2-02",
+      "title": "Wet Lab",
+      "ambientHint": "Buffer fridge ahead. Stabilizer unit on right bench.",
+      "scene": {
+        "rgb": "./assets/cases/biology-outbreak/bio_03_room2_wetlab_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_03_room2_wetlab_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.45,
+        "maxStereoSeparation": 0.013
+      },
+      "initialPan": 0.5,
+      "exits": {
+        "left": "bio_room1_airlock",
+        "right": "bio_room3_genetics"
+      },
+      "supportsStalking": true,
+      "stalkWindowRect": { "x": 0.072, "y": 0.115, "w": 0.165, "h": 0.57 },
+      "stalkWindowClipPath": "polygon(0% 0%, 97% 28%, 99% 78%, 10% 100%)",
+      "hotspots": [
+        {
+          "id": "hs_bio_wetlab_to_airlock",
+          "kind": "door",
+          "label": "Bio-Airlock Door",
+          "targetId": "bio_room1_airlock",
+          "rect": { "x": 0.0, "y": 0.28, "w": 0.068, "h": 0.58 },
+          "glintPoint": { "x": 0.032, "y": 0.56 },
+          "directionHint": "left"
+        },
+        {
+          "id": "hs_bio_wetlab_fridge",
+          "kind": "action",
+          "label": "Buffer Cold-Storage Fridge",
+          "targetId": "bio_pickup_wetlab_vials",
+          "rect": { "x": 0.3, "y": 0.305, "w": 0.155, "h": 0.415 },
+          "glintPoint": { "x": 0.378, "y": 0.5 }
+        },
+        {
+          "id": "hs_bio_clue_3b",
+          "kind": "clue",
+          "label": "Clinical Breakpoints Card",
+          "targetId": "bio_clue_3b_breakpoints",
+          "rect": { "x": 0.47, "y": 0.44, "w": 0.085, "h": 0.14 },
+          "glintPoint": { "x": 0.512, "y": 0.51 }
+        },
+        {
+          "id": "hs_bio_osmosis_machine",
+          "kind": "puzzle",
+          "label": "Osmosis Cell Stabilizer",
+          "targetId": "osmosis_stabilizer",
+          "rect": { "x": 0.565, "y": 0.465, "w": 0.18, "h": 0.17 },
+          "glintPoint": { "x": 0.675, "y": 0.555 },
+          "directionHint": "center"
+        },
+        {
+          "id": "hs_bio_clue_1a",
+          "kind": "clue",
+          "label": "Osmosis Lab Sheet",
+          "targetId": "bio_clue_1a_osmosis_rules",
+          "rect": { "x": 0.755, "y": 0.585, "w": 0.115, "h": 0.145 },
+          "glintPoint": { "x": 0.812, "y": 0.655 }
+        },
+        {
+          "id": "hs_bio_wetlab_to_genetics",
+          "kind": "door",
+          "label": "Genetics Lab Passage",
+          "targetId": "bio_room3_genetics",
+          "rect": { "x": 0.9, "y": 0.22, "w": 0.095, "h": 0.62 },
+          "glintPoint": { "x": 0.945, "y": 0.53 },
+          "directionHint": "right"
+        }
+      ]
+    },
+    {
+      "id": "bio_room3_genetics",
+      "code": "SECTOR C2-03",
+      "title": "Genetics Lab",
+      "ambientHint": "DNA Sequencer center. Cryogenic drawer on right.",
+      "scene": {
+        "rgb": "./assets/cases/biology-outbreak/bio_04_room3_genetics_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_04_room3_genetics_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.45,
+        "maxStereoSeparation": 0.013
+      },
+      "initialPan": 0.5,
+      "exits": {
+        "left": "bio_room2_wetlab",
+        "right": "bio_room4_microlab"
+      },
+      "supportsStalking": false,
+      "hotspots": [
+        {
+          "id": "hs_bio_genetics_to_wetlab",
+          "kind": "door",
+          "label": "Wet Lab Door",
+          "targetId": "bio_room2_wetlab",
+          "rect": { "x": 0.005, "y": 0.22, "w": 0.125, "h": 0.62 },
+          "glintPoint": { "x": 0.065, "y": 0.53 },
+          "directionHint": "left"
+        },
+        {
+          "id": "hs_bio_clue_2a",
+          "kind": "clue",
+          "label": "Base Pairing Reference Sheet",
+          "targetId": "bio_clue_2a_dna_rules",
+          "rect": { "x": 0.195, "y": 0.41, "w": 0.12, "h": 0.175 },
+          "glintPoint": { "x": 0.255, "y": 0.495 }
+        },
+        {
+          "id": "hs_bio_dna_machine",
+          "kind": "puzzle",
+          "label": "DNA Bio-Key Sequencer",
+          "targetId": "dna_sequencer",
+          "rect": { "x": 0.388, "y": 0.405, "w": 0.238, "h": 0.205 },
+          "glintPoint": { "x": 0.506, "y": 0.505 },
+          "directionHint": "center"
+        },
+        {
+          "id": "hs_bio_clue_1b",
+          "kind": "clue",
+          "label": "Wet Lab Buffer Inventory",
+          "targetId": "bio_clue_1b_buffer_log",
+          "rect": { "x": 0.635, "y": 0.53, "w": 0.075, "h": 0.12 },
+          "glintPoint": { "x": 0.672, "y": 0.59 }
+        },
+        {
+          "id": "hs_bio_genetics_to_microlab",
+          "kind": "door",
+          "label": "Microbiology Lab Passage",
+          "targetId": "bio_room4_microlab",
+          "rect": { "x": 0.7, "y": 0.28, "w": 0.092, "h": 0.24 },
+          "glintPoint": { "x": 0.746, "y": 0.4 },
+          "directionHint": "right"
+        },
+        {
+          "id": "hs_bio_genetics_cryo",
+          "kind": "action",
+          "label": "Cryogenic Freezer Drawer",
+          "targetId": "bio_pickup_genetics_cartridges",
+          "rect": { "x": 0.802, "y": 0.24, "w": 0.165, "h": 0.56 },
+          "glintPoint": { "x": 0.878, "y": 0.46 }
+        }
+      ]
+    },
+    {
+      "id": "bio_room4_microlab",
+      "code": "SECTOR C2-04",
+      "title": "Microbiology Lab",
+      "ambientHint": "Incubator left. Bio-Seal Analyzer under dark glass.",
+      "scene": {
+        "rgb": "./assets/cases/biology-outbreak/bio_05_room4_microlab_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_05_room4_microlab_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.45,
+        "maxStereoSeparation": 0.013
+      },
+      "initialPan": 0.5,
+      "exits": {
+        "left": "bio_room3_genetics",
+        "right": "bio_room1_airlock"
+      },
+      "supportsStalking": true,
+      "stalkWindowRect": { "x": 0.674, "y": 0.098, "w": 0.256, "h": 0.464 },
+      "stalkWindowClipPath": "polygon(1% 38%, 99% 0%, 91% 99%, 2% 84%)",
+      "hotspots": [
+        {
+          "id": "hs_bio_microlab_to_genetics",
+          "kind": "door",
+          "label": "Genetics Lab Door",
+          "targetId": "bio_room3_genetics",
+          "rect": { "x": 0.005, "y": 0.25, "w": 0.1, "h": 0.58 },
+          "glintPoint": { "x": 0.055, "y": 0.54 },
+          "directionHint": "left"
+        },
+        {
+          "id": "hs_bio_microlab_incubator",
+          "kind": "action",
+          "label": "Antibiotic Incubator Cabinet",
+          "targetId": "bio_pickup_microlab_antibiotics",
+          "rect": { "x": 0.145, "y": 0.22, "w": 0.2, "h": 0.65 },
+          "glintPoint": { "x": 0.245, "y": 0.54 }
+        },
+        {
+          "id": "hs_bio_microlab_to_airlock",
+          "kind": "door",
+          "label": "Bio-Airlock Return Passage",
+          "targetId": "bio_room1_airlock",
+          "rect": { "x": 0.36, "y": 0.24, "w": 0.14, "h": 0.4 },
+          "glintPoint": { "x": 0.43, "y": 0.44 },
+          "directionHint": "right"
+        },
+        {
+          "id": "hs_bio_antibiotic_machine",
+          "kind": "puzzle",
+          "label": "Antibiotic Bio-Seal Analyzer",
+          "targetId": "antibiotic_analyzer",
+          "rect": { "x": 0.585, "y": 0.46, "w": 0.19, "h": 0.205 },
+          "glintPoint": { "x": 0.68, "y": 0.56 },
+          "directionHint": "center"
+        },
+        {
+          "id": "hs_bio_clue_3a",
+          "kind": "clue",
+          "label": "Kirby-Bauer Assay Clipboard",
+          "targetId": "bio_clue_3a_kirby_bauer",
+          "rect": { "x": 0.665, "y": 0.695, "w": 0.145, "h": 0.11 },
+          "glintPoint": { "x": 0.735, "y": 0.75 }
+        },
+        {
+          "id": "hs_bio_clue_2b",
+          "kind": "clue",
+          "label": "Genetics Backup Codon Sheet",
+          "targetId": "bio_clue_2b_codon_sheet",
+          "rect": { "x": 0.765, "y": 0.79, "w": 0.18, "h": 0.155 },
+          "glintPoint": { "x": 0.855, "y": 0.865 }
+        }
+      ]
+    }
+  ],
+  "closeups": [
+    {
+      "id": "osmosis_stabilizer",
+      "roomId": "bio_room2_wetlab",
+      "code": "STAGE 01 // WET LAB",
+      "title": "Osmosis Cell Stabilizer",
+      "subtitle": "Isotonic 0.9% NaCl Solution Mixing",
+      "bottomHint": "Load 2 buffer vials into Mixing Wells A & B to reach exact 0.9% NaCl.",
+      "scene": {
+        "rgb": "./assets/cases/biology-outbreak/bio_06_closeup_osmosis_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_06_closeup_osmosis_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.5,
+        "maxStereoSeparation": 0.011
+      }
+    },
+    {
+      "id": "dna_sequencer",
+      "roomId": "bio_room3_genetics",
+      "code": "STAGE 02 // GENETICS LAB",
+      "title": "DNA Bio-Key Sequencer",
+      "subtitle": "Complementary Base Pairing & Transcription",
+      "bottomHint": "Insert 6 base cartridges into slots #1–#6, then press VERIFY.",
+      "scene": {
+        "rgb": "./assets/cases/biology-outbreak/bio_07_closeup_dna_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_07_closeup_dna_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.5,
+        "maxStereoSeparation": 0.011
+      }
+    },
+    {
+      "id": "antibiotic_analyzer",
+      "roomId": "bio_room4_microlab",
+      "code": "STAGE 03 // MICROBIOLOGY LAB",
+      "title": "Antibiotic Bio-Seal Analyzer",
+      "subtitle": "Kirby–Bauer Halo Assay & Canister Synthesis",
+      "bottomHint": "Load the 2 effective antibiotic vials into the upper ports to synthesize C2 Canister.",
+      "scene": {
+        "rgb": "./assets/cases/biology-outbreak/bio_08_closeup_antibiotic_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_08_closeup_antibiotic_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.5,
+        "maxStereoSeparation": 0.011
+      }
+    },
+    {
+      "id": "vent_purge_console",
+      "roomId": "bio_room1_airlock",
+      "code": "FINAL // HEPA PURGE",
+      "title": "HEPA Vent Purge Console",
+      "subtitle": "Neutralizing Canister Injection & Airlock Release",
+      "bottomHint": "Dock C2 Neutralizing Canister left, then pull VENT PURGE lever right.",
+      "scene": {
+        "rgb": "./assets/cases/biology-outbreak/bio_17_closeup_ventpurge_rgb.webp",
+        "depth": "./assets/cases/biology-outbreak/bio_17_closeup_ventpurge_depth.webp",
+        "aspect": "16:9",
+        "convergencePlane": 0.5,
+        "maxStereoSeparation": 0.011
+      }
+    }
+  ],
+  "clues": [
+    {
+      "id": "bio_clue_0a_breach_log",
+      "code": "NOTE 0A",
+      "title": "C2 Breach Protocol",
+      "foundInRoomId": "bio_room1_airlock",
+      "foundInLabel": "Bio-Airlock · Wall Notice",
+      "paperStyle": "logcard",
+      "paperImage": "./assets/cases/physics-blackout/clue_logcard_03.webp",
+      "diagram": "bio_breach_protocol",
+      "junior": {
+        "heading": "C2 BREACH PROTOCOL",
+        "summary": "Mandatory neutralization order:",
+        "bullets": ["Equip PPE suit, then complete Stages 1 → 2 → 3 and HEPA Purge."],
+        "callout": "Collect kits from each room's storage unit."
+      },
+      "senior": {
+        "heading": "C2 BREACH PROTOCOL",
+        "summary": "Mandatory neutralization order:",
+        "bullets": ["Equip PPE suit, then complete Stages 1 → 2 → 3 and HEPA Purge."],
+        "callout": "Collect kits from each room's storage unit."
+      }
+    },
+    {
+      "id": "bio_clue_1a_osmosis_rules",
+      "code": "NOTE 1A",
+      "title": "Osmosis Cell Guide",
+      "foundInRoomId": "bio_room2_wetlab",
+      "foundInLabel": "Wet Lab · Bench Sheet",
+      "paperStyle": "paper_torn",
+      "paperImage": "./assets/cases/physics-blackout/clue_paper_torn_01.webp",
+      "diagram": "bio_osmosis_cells",
+      "junior": {
+        "heading": "OSMOSIS CELL STABILITY",
+        "summary": "Cells survive at 0.9% NaCl.",
+        "bullets": ["(A + B) ÷ 2 = 0.9% NaCl."],
+        "callout": "Pick 2 vials averaging 0.9%."
+      },
+      "senior": {
+        "heading": "WEIGHTED OSMOSIS MIXING",
+        "summary": "20 mL (Well A) + 10 mL (Well B):",
+        "bullets": ["(2 × C_A + C_B) ÷ 3 = 0.9% NaCl."],
+        "callout": "Check NOTE 1B in Genetics Lab."
+      }
+    },
+    {
+      "id": "bio_clue_1b_buffer_log",
+      "code": "NOTE 1B",
+      "title": "Wet Lab Buffer Log",
+      "foundInRoomId": "bio_room3_genetics",
+      "foundInLabel": "Genetics Lab · Bench Tray",
+      "paperStyle": "logcard",
+      "paperImage": "./assets/cases/physics-blackout/clue_logcard_03.webp",
+      "diagram": "bio_buffer_log",
+      "junior": {
+        "heading": "WET LAB MIXING CARD",
+        "summary": "Equal-volume 1:1 mixing guide:",
+        "bullets": ["A + B = 1.8% → 0.9% NaCl."],
+        "callout": "Use Wet Lab refrigerator vials."
+      },
+      "senior": {
+        "heading": "WET LAB BUFFER INVENTORY",
+        "summary": "BUF-I..V NaCl & Sterility Audit:",
+        "bullets": ["Avoid the contaminated vial flagged in the table."],
+        "callout": "Apply (2 × C_A + C_B) ÷ 3 = 0.9%."
+      }
+    },
+    {
+      "id": "bio_clue_2a_dna_rules",
+      "code": "NOTE 2A",
+      "title": "DNA / mRNA Pairing",
+      "foundInRoomId": "bio_room3_genetics",
+      "foundInLabel": "Genetics Lab · Biosafety Hood",
+      "paperStyle": "paper_torn",
+      "paperImage": "./assets/cases/physics-blackout/clue_paper_torn_01.webp",
+      "diagram": "bio_dna_rules",
+      "junior": {
+        "heading": "DNA BASE PAIRING",
+        "summary": "Complementary DNA rules:",
+        "bullets": ["A ↔ T and C ↔ G."],
+        "callout": "Find smudged base in NOTE 2B."
+      },
+      "senior": {
+        "heading": "DNA → mRNA TRANSCRIPTION",
+        "summary": "RNA replaces Thymine with Uracil:",
+        "bullets": ["A→U, T→A, C→G, G→C."],
+        "callout": "Check 4-codon table in NOTE 2B."
+      }
+    },
+    {
+      "id": "bio_clue_2b_codon_sheet",
+      "code": "NOTE 2B",
+      "title": "Genetics Backup Sheet",
+      "foundInRoomId": "bio_room4_microlab",
+      "foundInLabel": "Microbiology Lab · Front Clipboard",
+      "paperStyle": "blueprint",
+      "paperImage": "./assets/cases/physics-blackout/clue_blueprint_02.webp",
+      "diagram": "bio_codon_sheet",
+      "junior": {
+        "heading": "RECOVERED DNA BASE",
+        "summary": "Backup printout for Genetics Sequencer.",
+        "bullets": ["Restores the smudged base."],
+        "callout": "Pair A↔T and C↔G."
+      },
+      "senior": {
+        "heading": "MINI mRNA CODON TABLE",
+        "summary": "4-Codon translation reference.",
+        "bullets": ["Resolve the single-base point mutation."],
+        "callout": "Load 6 mRNA cartridges (no T)."
+      }
+    },
+    {
+      "id": "bio_clue_3a_kirby_bauer",
+      "code": "NOTE 3A",
+      "title": "Kirby–Bauer Halo Guide",
+      "foundInRoomId": "bio_room4_microlab",
+      "foundInLabel": "Microbiology Lab · Bench Clipboard",
+      "paperStyle": "paper_torn",
+      "paperImage": "./assets/cases/physics-blackout/clue_paper_torn_01.webp",
+      "diagram": "bio_kirby_bauer",
+      "junior": {
+        "heading": "ANTIBIOTIC HALO TEST",
+        "summary": "Measure clear rings in millimeters.",
+        "bullets": ["Compare with threshold in NOTE 3B."],
+        "callout": "Load the 2 effective vials."
+      },
+      "senior": {
+        "heading": "KIRBY–BAUER DIFFUSION",
+        "summary": "Halo diameter depends on molecular weight.",
+        "bullets": ["Always check per-drug cutoffs in NOTE 3B."],
+        "callout": "Load ONLY Susceptible (S) vials."
+      }
+    },
+    {
+      "id": "bio_clue_3b_breakpoints",
+      "code": "NOTE 3B",
+      "title": "Clinical Breakpoints",
+      "foundInRoomId": "bio_room2_wetlab",
+      "foundInLabel": "Wet Lab · Wall Bench Folder",
+      "paperStyle": "logcard",
+      "paperImage": "./assets/cases/physics-blackout/clue_logcard_03.webp",
+      "diagram": "bio_breakpoints",
+      "junior": {
+        "heading": "STRAIN C2 HALO THRESHOLD",
+        "summary": "Effective antibiotic criterion:",
+        "bullets": ["Effective if halo ≥ 18 mm."],
+        "callout": "Use in Microbiology Lab."
+      },
+      "senior": {
+        "heading": "CLSI CLINICAL BREAKPOINTS",
+        "summary": "Per-drug S / I / R mm cutoffs:",
+        "bullets": ["Large halo can still fail its S cutoff!"],
+        "callout": "Pick only the 2 Susceptible (S) vials."
+      }
+    }
+  ]
+}

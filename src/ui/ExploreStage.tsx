@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getCaseById } from '../cases';
-import type { RoomHotspot } from '../cases/types';
+import type { RoomHotspot, SceneAssetPair } from '../cases/types';
 import { useGameStore } from '../engine/state/gameStore';
 import { WebGL2AnaglyphCanvas } from '../engine/renderer/WebGL2AnaglyphCanvas';
 import { preloadSceneTexturePair } from '../engine/renderer/proceduralScenes';
@@ -29,6 +29,22 @@ const AIRLOCK_PILOT_LAMPS = [
   { key: 'counterweight_lock' as const, x: 56.9, y: 21.8, label: 'Blast Door Unsealed' },
 ];
 
+const BIO_AIRLOCK_NOSUIT_SCENE: SceneAssetPair = {
+  rgb: './assets/cases/biology-outbreak/bio_02b_room1_airlock_nosuit_rgb.webp',
+  depth: './assets/cases/biology-outbreak/bio_02b_room1_airlock_nosuit_depth.webp',
+  aspect: '16:9',
+  convergencePlane: 0.45,
+  maxStereoSeparation: 0.013,
+};
+
+const BIO_AIRLOCK_UNLOCKED_SCENE: SceneAssetPair = {
+  rgb: './assets/cases/biology-outbreak/bio_16a_ending_unlocked_rgb.webp',
+  depth: './assets/cases/biology-outbreak/bio_16a_ending_unlocked_depth.webp',
+  aspect: '16:9',
+  convergencePlane: 0.45,
+  maxStereoSeparation: 0.013,
+};
+
 export function ExploreStage() {
   const {
     selectedCaseId,
@@ -48,7 +64,12 @@ export function ExploreStage() {
     debugCoords,
     debugQa,
     physicsRun,
+    biologyRun,
     solvedPuzzles,
+    bioPpeEquipped,
+    bioStorageCollected,
+    bioCanisterSynthesized,
+    bioVentPurged,
     threatPhase,
     stalkRoomId,
     escaped,
@@ -59,6 +80,8 @@ export function ExploreStage() {
     closeCloseup,
     collectClue,
     collectWeight,
+    equipBioPpe,
+    collectBioStorage,
     openFieldNotes,
     closeFieldNotes,
     selectNote,
@@ -66,12 +89,15 @@ export function ExploreStage() {
     setStalkRoomId,
     setRemainingSec,
     markPuzzleSolved,
+    triggerEscape,
     getCooldownRemainingSec,
   } = useGameStore();
 
   const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
 
   const activeCase = getCaseById(selectedCaseId);
+  const isPhysics = selectedCaseId === 'physics-blackout';
+  const isBiology = selectedCaseId === 'biology-outbreak';
   const currentRoom =
     activeCase.rooms.find((r) => r.id === currentRoomId) ?? activeCase.rooms[0];
   const activeCloseup = activeCloseupId
@@ -97,7 +123,7 @@ export function ExploreStage() {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
     toastTimerRef.current = window.setTimeout(() => {
       setContextMessage(null);
-    }, 3800);
+    }, 4000);
   }, []);
 
   const {
@@ -125,11 +151,19 @@ export function ExploreStage() {
     };
   }, [escaped, defeatCause]);
 
-  // Silent background preload of ALL 3 machine close-ups (RGB + depth) as soon as the run starts in room1_airlock
-  // Prevents any brief black flash behind SVG controls when inspecting a machine for the first time
+  // Silent background preload of ALL machine close-ups + Biology Airlock state variants
   useEffect(() => {
     for (const cu of activeCase.closeups) {
       preloadSceneTexturePair(cu.scene.rgb, cu.scene.depth);
+    }
+    if (activeCase.id === 'biology-outbreak') {
+      preloadSceneTexturePair(BIO_AIRLOCK_NOSUIT_SCENE.rgb, BIO_AIRLOCK_NOSUIT_SCENE.depth);
+      preloadSceneTexturePair(BIO_AIRLOCK_UNLOCKED_SCENE.rgb, BIO_AIRLOCK_UNLOCKED_SCENE.depth);
+      if (activeCase.endingSequenceScenes) {
+        for (const seqScene of activeCase.endingSequenceScenes) {
+          preloadSceneTexturePair(seqScene.rgb, seqScene.depth);
+        }
+      }
     }
   }, [activeCase]);
 
@@ -180,7 +214,7 @@ export function ExploreStage() {
     };
   }, []);
 
-  // Preload adjacent rooms and ending scene once Fuse Console is solved
+  // Preload adjacent rooms and ending scene once late-game stage unlocks
   useEffect(() => {
     if (!currentRoom) return;
     const neighborIds = [currentRoom.exits.left, currentRoom.exits.right].filter(
@@ -192,10 +226,10 @@ export function ExploreStage() {
         preloadSceneTexturePair(neighbor.scene.rgb, neighbor.scene.depth);
       }
     }
-    if (solvedPuzzles.fuse_console && activeCase.endingScene) {
+    if ((solvedPuzzles.fuse_console || bioCanisterSynthesized) && activeCase.endingScene) {
       preloadSceneTexturePair(activeCase.endingScene.rgb, activeCase.endingScene.depth);
     }
-  }, [activeCase, currentRoom, solvedPuzzles.fuse_console]);
+  }, [activeCase, currentRoom, solvedPuzzles.fuse_console, bioCanisterSynthesized]);
 
   const transitionToRoom = useCallback(
     (targetRoomId: string, arrivalPan?: number) => {
@@ -247,9 +281,83 @@ export function ExploreStage() {
         audioEngine.play('paper_pickup');
         collectClue(hs.targetId);
         showBriefMessage(`Collected ${hs.label} — stored in Field Notes.`);
+        return;
+      }
+
+      if (hs.kind === 'action') {
+        if (hs.targetId === 'bio_equip_ppe') {
+          if (!bioPpeEquipped) {
+            audioEngine.play('ppe_equip');
+            equipBioPpe();
+            showBriefMessage('PPE: EQUIPPED — Level-4 Biosuit sealed & air filter online.');
+          }
+          return;
+        }
+
+        if (hs.targetId === 'bio_airlock_door') {
+          if (bioVentPurged) {
+            audioEngine.play('green_button');
+            triggerEscape();
+          } else {
+            audioEngine.play('bolt_clang');
+            showBriefMessage('AIRLOCK SEALED — PURGE STRAIN C2 VIA HEPA CONSOLE');
+          }
+          return;
+        }
+
+        if (hs.targetId === 'bio_exit_button') {
+          if (bioVentPurged) {
+            audioEngine.play('green_button');
+            triggerEscape();
+          } else {
+            audioEngine.play('click_metal');
+            showBriefMessage('AIRLOCK SEALED — PURGE STRAIN C2 VIA HEPA CONSOLE');
+          }
+          return;
+        }
+
+        if (hs.targetId === 'bio_pickup_wetlab_vials') {
+          if (!bioStorageCollected.wetlab) {
+            audioEngine.play('vial_clink');
+            collectBioStorage('wetlab');
+            showBriefMessage('Retrieved 5-vial buffer rack from Cold Storage Fridge.');
+          }
+          return;
+        }
+
+        if (hs.targetId === 'bio_pickup_genetics_cartridges') {
+          if (!bioStorageCollected.genetics) {
+            audioEngine.play('bio_cartridge');
+            collectBioStorage('genetics');
+            showBriefMessage('Retrieved 8 nucleotide base cartridges from Cryo Drawer.');
+          }
+          return;
+        }
+
+        if (hs.targetId === 'bio_pickup_microlab_antibiotics') {
+          if (!bioStorageCollected.microlab) {
+            audioEngine.play('vial_clink');
+            collectBioStorage('microlab');
+            showBriefMessage('Retrieved 4 antibiotic vials from Incubator Cabinet.');
+          }
+          return;
+        }
       }
     },
-    [threatPhase, markActive, transitionToRoom, openCloseup, collectClue, showBriefMessage]
+    [
+      threatPhase,
+      markActive,
+      transitionToRoom,
+      openCloseup,
+      collectClue,
+      showBriefMessage,
+      bioPpeEquipped,
+      equipBioPpe,
+      bioVentPurged,
+      triggerEscape,
+      bioStorageCollected,
+      collectBioStorage,
+    ]
   );
 
   const handleCollectWeight = useCallback(
@@ -305,6 +413,19 @@ export function ExploreStage() {
     setLightSceneUv({ u, v });
   }, []);
 
+  // Filter out completed one-time Biology cabinet/storage pickup glints so rooms stay crisp
+  const visibleHotspots = useMemo(() => {
+    if (!currentRoom) return [];
+    if (!isBiology) return currentRoom.hotspots;
+    return currentRoom.hotspots.filter((hs) => {
+      if (hs.targetId === 'bio_equip_ppe' && bioPpeEquipped) return false;
+      if (hs.targetId === 'bio_pickup_wetlab_vials' && bioStorageCollected.wetlab) return false;
+      if (hs.targetId === 'bio_pickup_genetics_cartridges' && bioStorageCollected.genetics) return false;
+      if (hs.targetId === 'bio_pickup_microlab_antibiotics' && bioStorageCollected.microlab) return false;
+      return true;
+    });
+  }, [currentRoom, isBiology, bioPpeEquipped, bioStorageCollected]);
+
   if (!currentRoom) return null;
 
   // Fullscreen Escape Finale overrides active gameplay cleanly
@@ -317,20 +438,49 @@ export function ExploreStage() {
     return <DefeatSequenceOverlay activeCase={activeCase} cause={defeatCause} />;
   }
 
+  // Dynamic room scene for Biology Airlock progression: bio_02a -> bio_02b -> bio_16a
+  const activeRoomScene: SceneAssetPair =
+    isBiology && currentRoom.id === 'bio_room1_airlock'
+      ? bioVentPurged
+        ? BIO_AIRLOCK_UNLOCKED_SCENE
+        : bioPpeEquipped
+          ? BIO_AIRLOCK_NOSUIT_SCENE
+          : currentRoom.scene
+      : currentRoom.scene;
+
+  const activeAmbientHint =
+    isBiology && currentRoom.id === 'bio_room1_airlock'
+      ? bioVentPurged
+        ? 'HEPA purge complete — press green exit button!'
+        : bioPpeEquipped && bioCanisterSynthesized
+          ? 'Canister ready! Open HEPA console right to purge.'
+          : bioPpeEquipped
+            ? 'PPE sealed. Explore Wet, Genetics & Micro Labs.'
+            : currentRoom.ambientHint
+      : currentRoom.ambientHint;
+
   const lampColor = toDuboisOverlayColor(DIEGETIC_PALETTE.amberMuted, anaglyphEnabled);
   const lampCore = toDuboisOverlayColor(DIEGETIC_PALETTE.boneWhite, anaglyphEnabled);
+
+  // Alternate Specimen C2 stalking poses cleanly between Wet Lab (bio_09a) and Micro Lab (bio_09b)
+  const activeStalkImage =
+    isBiology &&
+    currentRoom.id === 'bio_room4_microlab' &&
+    activeCase.threat.stalkSilhouetteAltImage
+      ? activeCase.threat.stalkSilhouetteAltImage
+      : activeCase.threat.stalkSilhouetteImage;
 
   const showWindowStalk =
     intensity === 'horror' &&
     stalkRoomId === currentRoom.id &&
     Boolean(currentRoom.stalkWindowRect) &&
-    Boolean(activeCase.threat.stalkSilhouetteImage) &&
+    Boolean(activeStalkImage) &&
     threatPhase === 'calm';
 
   const cooldownRem = getCooldownRemainingSec();
 
   return (
-    <div className="explore-root" data-threat-phase={threatPhase}>
+    <div className="explore-root" data-threat-phase={threatPhase} data-case-id={activeCase.id}>
       {activeCloseup ? (
         <MachineCloseupView
           closeup={activeCloseup}
@@ -346,7 +496,7 @@ export function ExploreStage() {
       ) : (
         <>
           <WebGL2AnaglyphCanvas
-            scene={currentRoom.scene}
+            scene={activeRoomScene}
             fitMode="cover"
             anaglyphEnabled={anaglyphEnabled}
             stereoScale={stereoScale}
@@ -356,7 +506,7 @@ export function ExploreStage() {
             dustAmount={0.88}
             shakeIntensity={warningShake}
             flickerOverride={flickerOverride}
-            pannable={currentRoom.scene.aspect === '21:9' && threatPhase !== 'passing'}
+            pannable={activeRoomScene.aspect === '21:9' && threatPhase !== 'passing'}
             initialPan={roomInitialPan}
             panRequest={panRequest}
             interactiveLight={true}
@@ -366,23 +516,21 @@ export function ExploreStage() {
             onLightSceneMove={handleLightMove}
             onInteraction={markActive}
           >
-            {/* Window Stalking Silhouette (Horror Mode only, behind dirty glass in room2 & room4) */}
-            {showWindowStalk &&
-              currentRoom.stalkWindowRect &&
-              activeCase.threat.stalkSilhouetteImage && (
-                <WindowStalkOverlay
-                  windowRect={currentRoom.stalkWindowRect}
-                  windowClipPath={currentRoom.stalkWindowClipPath}
-                  silhouetteImage={activeCase.threat.stalkSilhouetteImage}
-                  lightSceneU={lightSceneUv.u}
-                  lightSceneV={lightSceneUv.v}
-                  flashlightOn={flashlightOn}
-                  onVanishComplete={() => setStalkRoomId(null)}
-                />
-              )}
+            {/* Window Stalking Silhouette (Horror Mode only, behind dirty glass) */}
+            {showWindowStalk && currentRoom.stalkWindowRect && activeStalkImage && (
+              <WindowStalkOverlay
+                windowRect={currentRoom.stalkWindowRect}
+                windowClipPath={currentRoom.stalkWindowClipPath}
+                silhouetteImage={activeStalkImage}
+                lightSceneU={lightSceneUv.u}
+                lightSceneV={lightSceneUv.v}
+                flashlightOn={flashlightOn}
+                onVanishComplete={() => setStalkRoomId(null)}
+              />
+            )}
 
-            {/* Progressive overhead pilot lamps above Primary Airlock blast door */}
-            {currentRoom.id === 'room1_airlock' && (
+            {/* Phase 1 Physics only: Progressive overhead pilot lamps above Primary Airlock blast door */}
+            {isPhysics && currentRoom.id === 'room1_airlock' && (
               <div className="airlock-lamps-layer" aria-hidden="true">
                 {AIRLOCK_PILOT_LAMPS.map((lamp) => {
                   const isLit = solvedPuzzles[lamp.key];
@@ -404,21 +552,37 @@ export function ExploreStage() {
               </div>
             )}
 
-            <RoomCounterweightPickups
-              weights={physicsRun.counterweight.trayWeights}
-              currentRoomId={currentRoom.id}
-              collectedWeightIds={collectedWeightIds}
-              lightSceneU={lightSceneUv.u}
-              lightSceneV={lightSceneUv.v}
-              flashlightOn={flashlightOn}
-              anaglyphEnabled={anaglyphEnabled}
-              debugCoords={debugCoords}
-              wasDragRef={wasDragRef}
-              onCollect={handleCollectWeight}
-            />
+            {/* Phase 2 Biology only: subtle pulsing beacon on green Exit Release Button after HEPA Purge */}
+            {isBiology && currentRoom.id === 'bio_room1_airlock' && bioVentPurged && (
+              <span
+                className="bio-exit-ready-pulse"
+                data-bio-exit-ready="true"
+                aria-hidden="true"
+                style={{
+                  left: '57.1%',
+                  top: '52.0%',
+                }}
+              />
+            )}
+
+            {/* Phase 1 Physics only: collectible room counterweights */}
+            {isPhysics && (
+              <RoomCounterweightPickups
+                weights={physicsRun.counterweight.trayWeights}
+                currentRoomId={currentRoom.id}
+                collectedWeightIds={collectedWeightIds}
+                lightSceneU={lightSceneUv.u}
+                lightSceneV={lightSceneUv.v}
+                flashlightOn={flashlightOn}
+                anaglyphEnabled={anaglyphEnabled}
+                debugCoords={debugCoords}
+                wasDragRef={wasDragRef}
+                onCollect={handleCollectWeight}
+              />
+            )}
 
             <SilverGlintHotspots
-              hotspots={currentRoom.hotspots}
+              hotspots={visibleHotspots}
               difficulty={difficulty}
               collectedClueIds={collectedClueIds}
               lightSceneU={lightSceneUv.u}
@@ -430,6 +594,16 @@ export function ExploreStage() {
               onActivate={handleHotspotActivate}
             />
           </WebGL2AnaglyphCanvas>
+
+          {/* Subtle non-obstructing Level-4 PPE visor corner framing (never blocks HUD or 844x390 controls) */}
+          {isBiology && bioPpeEquipped && (
+            <div className="bio-ppe-visor-frame" data-ppe-visor="active" aria-hidden="true">
+              <span className="ppe-corner ppe-tl" />
+              <span className="ppe-corner ppe-tr" />
+              <span className="ppe-corner ppe-bl" />
+              <span className="ppe-corner ppe-br" />
+            </div>
+          )}
 
           <IdleDirectionalArrows
             isIdle={isIdle}
@@ -452,19 +626,22 @@ export function ExploreStage() {
             </span>
             <span className="strip-divider" aria-hidden="true">|</span>
             <span className="strip-hint">
-              {threatStripMessage ?? contextMessage ?? currentRoom.ambientHint}
+              {threatStripMessage ?? contextMessage ?? activeAmbientHint}
             </span>
           </footer>
         </>
       )}
 
-      {/* Collectible Field Notes overlay synchronized with live seeded PhysicsRunConfig */}
+      {/* Collectible Field Notes overlay synchronized with active case's live RunConfig */}
       <FieldNotesDrawer
         isOpen={fieldNotesOpen}
+        caseId={activeCase.id}
+        sectorTag={activeCase.sectorTag}
         clues={activeCase.clues}
         collectedClueIds={collectedClueIds}
         activeNoteId={activeNoteId}
         physicsRun={physicsRun}
+        biologyRun={biologyRun}
         readableMode={readableNotesMode}
         onSelectNote={selectNote}
         onToggleReadable={toggleReadableNotesMode}
@@ -497,9 +674,10 @@ export function ExploreStage() {
             type="button"
             data-qa-btn="win"
             onClick={() => {
-              markPuzzleSolved('breaker_panel');
-              markPuzzleSolved('fuse_console');
-              markPuzzleSolved('counterweight_lock');
+              for (const cu of activeCase.closeups) {
+                markPuzzleSolved(cu.id);
+              }
+              triggerEscape();
             }}
           >
             WIN

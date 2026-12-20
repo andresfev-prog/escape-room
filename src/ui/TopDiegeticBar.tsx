@@ -1,3 +1,4 @@
+import { getCaseById } from '../cases';
 import { useGameStore } from '../engine/state/gameStore';
 import { audioEngine } from '../engine/audio/OfflineAudioEngine';
 import { StaffResetHold } from './StaffResetHold';
@@ -11,6 +12,7 @@ function formatClock(totalSec: number): string {
 
 export function TopDiegeticBar() {
   const {
+    selectedCaseId,
     remainingSec,
     anaglyphEnabled,
     flashlightOn,
@@ -21,6 +23,9 @@ export function TopDiegeticBar() {
     collectedWeightIds,
     counterweightHudRevealed,
     physicsRun,
+    bioPpeEquipped,
+    bioCanisterSynthesized,
+    bioVentPurged,
     threatPhase,
     toggleAnaglyph,
     toggleFlashlight,
@@ -29,6 +34,9 @@ export function TopDiegeticBar() {
     staffReset,
   } = useGameStore();
 
+  const activeCase = getCaseById(selectedCaseId);
+  const isPhysics = selectedCaseId === 'physics-blackout';
+  const isBiology = selectedCaseId === 'biology-outbreak';
   const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
   const isLowTime = remainingSec <= 60;
   const urgentKillLight = threatPhase === 'warning' && flashlightOn;
@@ -39,7 +47,7 @@ export function TopDiegeticBar() {
     <header className="diegetic-hud-top">
       <div className="hud-cluster hud-left">
         <StaffResetHold
-          label="UNIT-B4"
+          label={activeCase.unitTag ?? 'UNIT-B4'}
           onReset={() => {
             audioEngine.stopAmbient();
             audioEngine.stopThreatCues();
@@ -57,7 +65,7 @@ export function TopDiegeticBar() {
       </div>
 
       <div className="hud-cluster hud-right">
-        {counterweightHudRevealed && (
+        {isPhysics && counterweightHudRevealed && (
           <span
             className={`hud-weights-chip ${collectedWeightsCount >= totalWeightsCount ? 'is-complete' : ''}`}
             data-hud-weights="true"
@@ -78,6 +86,60 @@ export function TopDiegeticBar() {
             <span>
               {collectedWeightsCount}/{totalWeightsCount}
             </span>
+          </span>
+        )}
+
+        {isBiology && bioPpeEquipped && (
+          <span
+            className="hud-bio-chip is-complete"
+            data-hud-ppe="equipped"
+            aria-label="Level-4 PPE Biosuit equipped"
+            title="Level-4 PPE Biosuit equipped"
+          >
+            <svg className="hud-weights-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M 8 1.8 L 13 4.2 V 8.3 C 13 11.2 10.8 13.4 8 14.4 C 5.2 13.4 3 11.2 3 8.3 V 4.2 Z"
+                fill="currentColor"
+                fillOpacity="0.2"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M 5.5 7.9 L 7.3 9.7 L 10.6 6.2"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>PPE</span>
+          </span>
+        )}
+
+        {isBiology && bioCanisterSynthesized && !bioVentPurged && (
+          <span
+            className="hud-bio-chip is-canister"
+            data-hud-canister="ready"
+            aria-label="C2 Neutralizing Canister synthesized"
+            title="C2 Neutralizing Canister ready for Airlock HEPA Purge"
+          >
+            <svg className="hud-weights-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <rect
+                x="5"
+                y="3.5"
+                width="6"
+                height="10"
+                rx="1.5"
+                fill="currentColor"
+                fillOpacity="0.24"
+                stroke="currentColor"
+                strokeWidth="1.4"
+              />
+              <line x1="6.5" y1="2" x2="9.5" y2="2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            <span>C2</span>
           </span>
         )}
 

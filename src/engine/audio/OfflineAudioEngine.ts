@@ -35,7 +35,14 @@ export type SoundId =
   | 'blastdoor_slam'
   | 'threat_approach'
   | 'threat_pass'
-  | 'lockdown_seal';
+  | 'lockdown_seal'
+  | 'pa_chime'
+  | 'ppe_equip'
+  | 'vial_clink'
+  | 'bio_cartridge'
+  | 'canister_synthesize'
+  | 'vent_purge'
+  | 'green_button';
 
 type ClipKey =
   | 'intro_music'
@@ -97,6 +104,9 @@ class OfflineAudioEngine {
   private muted = false;
 
   private audioBase = DEFAULT_AUDIO_BASE;
+  /** Optional per-SoundId MP3 override URLs for future case-specific real clips (0 KB extra when unused) */
+  private soundOverrides = new Map<SoundId, string>();
+  private overrideBuffers = new Map<SoundId, AudioBuffer>();
   private buffers = new Map<ClipKey, AudioBuffer>();
   private loadingPromises = new Map<ClipKey, Promise<AudioBuffer | null>>();
 
@@ -153,6 +163,53 @@ class OfflineAudioEngine {
     this.audioBase = normalized;
     this.buffers.clear();
     this.loadingPromises.clear();
+  }
+
+  public setSoundOverrides(overrides: Partial<Record<SoundId, string>>): void {
+    this.soundOverrides.clear();
+    this.overrideBuffers.clear();
+    for (const [k, url] of Object.entries(overrides)) {
+      if (url) this.soundOverrides.set(k as SoundId, url);
+    }
+  }
+
+  private playOverrideIfPresent(id: SoundId, pan = 0): boolean {
+    const url = this.soundOverrides.get(id);
+    if (!url) return false;
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return false;
+
+    const trigger = (buf: AudioBuffer) => {
+      if (!this.ctx || !this.masterGain) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const g = this.ctx.createGain();
+      g.gain.value = 0.76;
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      src.connect(g);
+      g.connect(panner);
+      panner.connect(this.masterGain);
+      src.start(this.ctx.currentTime);
+    };
+
+    const cached = this.overrideBuffers.get(id);
+    if (cached) {
+      trigger(cached);
+      return true;
+    }
+
+    void fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((arr) => (arr ? ctx.decodeAudioData(arr) : null))
+      .then((decoded) => {
+        if (decoded) {
+          this.overrideBuffers.set(id, decoded);
+          trigger(decoded);
+        }
+      })
+      .catch(() => undefined);
+    return true;
   }
 
   public setMuted(muted: boolean): void {
@@ -612,6 +669,7 @@ class OfflineAudioEngine {
   public play(id: SoundId, pan = 0): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
+    if (this.playOverrideIfPresent(id, pan)) return;
 
     switch (id) {
       case 'click_metal':
@@ -860,6 +918,219 @@ class OfflineAudioEngine {
           fadeOut: 0.42,
         });
         break;
+
+      case 'pa_chime': {
+        // Metallic hospital/bio-lab 2-tone intercom PA chime (E5 -> C5) through band-pass horn
+        const now = ctx.currentTime;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 1450;
+        bp.Q.value = 1.6;
+        const outG = ctx.createGain();
+        outG.gain.value = 0.28;
+        bp.connect(outG);
+        outG.connect(this.masterGain);
+
+        const notes = [
+          { freq: 659.25, harmonic: 1318.5, start: 0, dur: 0.34 },
+          { freq: 523.25, harmonic: 1046.5, start: 0.26, dur: 0.56 },
+        ];
+        for (const n of notes) {
+          const osc1 = ctx.createOscillator();
+          const osc2 = ctx.createOscillator();
+          osc1.type = 'triangle';
+          osc2.type = 'sine';
+          osc1.frequency.setValueAtTime(n.freq, now + n.start);
+          osc2.frequency.setValueAtTime(n.harmonic, now + n.start);
+
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.0001, now + n.start);
+          env.gain.linearRampToValueAtTime(0.85, now + n.start + 0.015);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+
+          const hGain = ctx.createGain();
+          hGain.gain.value = 0.32;
+
+          osc1.connect(env);
+          osc2.connect(hGain);
+          hGain.connect(env);
+          env.connect(bp);
+
+          osc1.start(now + n.start);
+          osc2.start(now + n.start);
+          osc1.stop(now + n.start + n.dur + 0.03);
+          osc2.stop(now + n.start + n.dur + 0.03);
+        }
+        break;
+      }
+
+      case 'ppe_equip': {
+        // 1. Synthetic hazmat suit fabric rustle + upward zipper sweep (~0.52s)
+        const now = ctx.currentTime;
+        const zipLen = Math.floor(ctx.sampleRate * 0.52);
+        const zipBuf = ctx.createBuffer(1, zipLen, ctx.sampleRate);
+        const zd = zipBuf.getChannelData(0);
+        for (let i = 0; i < zipLen; i++) {
+          const t = i / zipLen;
+          // Rhythmic zipper teeth modulation on pink-ish noise
+          const teeth = 0.65 + 0.35 * Math.sin(i * 0.19);
+          const env = Math.sin(Math.min(1, t / 0.15) * Math.PI * 0.5) * (1 - Math.max(0, (t - 0.72) / 0.28));
+          zd[i] = (Math.random() * 2 - 1) * teeth * env;
+        }
+        const zipSrc = ctx.createBufferSource();
+        zipSrc.buffer = zipBuf;
+        const zipBp = ctx.createBiquadFilter();
+        zipBp.type = 'bandpass';
+        zipBp.frequency.setValueAtTime(1100, now);
+        zipBp.frequency.exponentialRampToValueAtTime(3400, now + 0.48);
+        zipBp.Q.value = 1.9;
+        const zipG = ctx.createGain();
+        zipG.gain.value = 0.28;
+        zipSrc.connect(zipBp);
+        zipBp.connect(zipG);
+        zipG.connect(this.masterGain);
+        zipSrc.start(now);
+
+        // 2. Pneumatic helmet collar latch seal click (reusing metal_lock buffer)
+        this.playBuffer('metal_lock', {
+          gain: 0.52,
+          rate: 1.38,
+          delay: 0.46,
+          duration: 0.34,
+          fadeOut: 0.1,
+          pan: 0,
+        });
+
+        // 3. Brief filtered respirator breath inside sealed helmet (reusing gas_mask_breath)
+        this.playBuffer('gas_mask_breath', {
+          gain: 0.3,
+          rate: 1.04,
+          lowpassHz: 1700,
+          delay: 0.62,
+          duration: 1.55,
+          fadeIn: 0.14,
+          fadeOut: 0.48,
+          pan: 0,
+        });
+        break;
+      }
+
+      case 'vial_clink': {
+        // Crisp borosilicate glass laboratory vial tap
+        const now = ctx.currentTime;
+        const panner = ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        panner.connect(this.masterGain);
+
+        [2480, 3920].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.012);
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.0001, now + idx * 0.012);
+          env.gain.linearRampToValueAtTime(idx === 0 ? 0.14 : 0.08, now + idx * 0.012 + 0.005);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.012 + 0.11);
+          osc.connect(env);
+          env.connect(panner);
+          osc.start(now + idx * 0.012);
+          osc.stop(now + idx * 0.012 + 0.13);
+        });
+        break;
+      }
+
+      case 'bio_cartridge':
+        this.playMicroClick('fuse_seat', pan);
+        break;
+
+      case 'canister_synthesize': {
+        // Pressurized chemical fill hiss + canister lock click
+        const now = ctx.currentTime;
+        const len = Math.floor(ctx.sampleRate * 0.95);
+        const hissBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const hd = hissBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const env = Math.min(1, t * 5) * Math.max(0, 1 - Math.max(0, (t - 0.55) / 0.45));
+          hd[i] = (Math.random() * 2 - 1) * env;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = hissBuf;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'bandpass';
+        hp.frequency.setValueAtTime(2200, now);
+        hp.frequency.exponentialRampToValueAtTime(950, now + 0.9);
+        hp.Q.value = 1.2;
+        const g = ctx.createGain();
+        g.gain.value = 0.24;
+        src.connect(hp);
+        hp.connect(g);
+        g.connect(this.masterGain);
+        src.start(now);
+
+        this.playBuffer('metal_lock', {
+          gain: 0.72,
+          rate: 1.08,
+          delay: 0.62,
+          pan,
+        });
+        break;
+      }
+
+      case 'vent_purge': {
+        // Heavy HEPA lever clunk + deep pressurized air purge sweep + airlock unseal chime
+        this.playBuffer('switch_click', { gain: 0.82, rate: 0.88, pan });
+        const now = ctx.currentTime;
+        const len = Math.floor(ctx.sampleRate * 1.9);
+        const ventBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const vd = ventBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          const t = i / len;
+          const env = Math.min(1, t * 4.5) * Math.max(0, 1 - Math.max(0, (t - 0.62) / 0.38));
+          vd[i] = (Math.random() * 2 - 1) * env;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = ventBuf;
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'bandpass';
+        lp.frequency.setValueAtTime(420, now + 0.12);
+        lp.frequency.exponentialRampToValueAtTime(1600, now + 0.85);
+        lp.frequency.exponentialRampToValueAtTime(320, now + 1.95);
+        lp.Q.value = 0.85;
+        const g = ctx.createGain();
+        g.gain.value = 0.42;
+        src.connect(lp);
+        lp.connect(g);
+        g.connect(this.masterGain);
+        src.start(now + 0.12);
+
+        this.playBuffer('metal_lock', {
+          gain: 0.78,
+          rate: 0.94,
+          delay: 1.35,
+          pan: 0,
+        });
+        break;
+      }
+
+      case 'green_button': {
+        // Clean electronic airlock unlock double-beep + mechanical unseal
+        const now = ctx.currentTime;
+        [784, 1046.5].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+          const env = ctx.createGain();
+          env.gain.setValueAtTime(0.0001, now + idx * 0.11);
+          env.gain.linearRampToValueAtTime(0.18, now + idx * 0.11 + 0.01);
+          env.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.11 + 0.22);
+          osc.connect(env);
+          env.connect(this.masterGain!);
+          osc.start(now + idx * 0.11);
+          osc.stop(now + idx * 0.11 + 0.24);
+        });
+        this.playBuffer('metal_lock', { gain: 0.64, rate: 1.15, delay: 0.24 });
+        break;
+      }
     }
   }
 }

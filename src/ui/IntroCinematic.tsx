@@ -102,6 +102,59 @@ export function IntroCinematic() {
       fn();
     };
 
+    const isBiology = selectedCaseId === 'biology-outbreak';
+
+    if (isBiology) {
+      if (intensity === 'horror') {
+        // Beat 1 (0..5.4s): bio_13 stasis rupture + cinematic intro bed
+        if (elapsedMs >= 60) {
+          fireOnce('bio_h_music', () => audioEngine.startIntroMusic());
+        }
+        if (elapsedMs >= 650) {
+          fireOnce('bio_h_rupture', () => audioEngine.play('spark_long', -0.15));
+        }
+        if (elapsedMs >= 1900) {
+          fireOnce('bio_h_breath', () => audioEngine.play('intro_breath', 0));
+        }
+        // Beat 2 (5.4..10.8s): bio_14 Specimen C2 slamming glass bulkhead
+        if (elapsedMs >= 5450) {
+          fireOnce('bio_h_swell', () => {
+            audioEngine.swellIntroMusic();
+            audioEngine.play('bolt_clang', 0.28);
+            audioEngine.play('intro_steps', 0);
+          });
+        }
+        if (elapsedMs >= 7900) {
+          fireOnce('bio_h_slam_glass', () => audioEngine.play('bolt_clang', 0.15));
+        }
+        // Beat 3 (10.8..17.0s): bio_15 locked handle + slam cut at 13.0s -> metallic intercom PA chime for PPE alert
+        if (elapsedMs >= 11100) {
+          fireOnce('bio_h_handle', () => audioEngine.play('latch_unlock', 0.2));
+        }
+        if (elapsedMs >= 12950) {
+          fireOnce('bio_h_airlock_seal', () => {
+            audioEngine.stopIntroMusic(0.18);
+            audioEngine.play('blastdoor_slam', 0);
+          });
+        }
+        if (elapsedMs >= 13450) {
+          fireOnce('bio_h_pa_chime', () => audioEngine.play('pa_chime', 0));
+        }
+      } else {
+        // Biology Soft Mode (~9s): lockdown seal + metallic PA intercom chime for PPE alert
+        if (elapsedMs >= 550) {
+          fireOnce('bio_s_lock', () => audioEngine.play('latch_unlock', 0));
+        }
+        if (elapsedMs >= 4250) {
+          fireOnce('bio_s_seal', () => audioEngine.play('blastdoor_slam', 0));
+        }
+        if (elapsedMs >= 4650) {
+          fireOnce('bio_s_pa_chime', () => audioEngine.play('pa_chime', 0));
+        }
+      }
+      return;
+    }
+
     if (intensity === 'horror') {
       // Beat 1 (0..5.5s): 00_intro cinematic bed + distant gas-mask breathing
       if (elapsedMs >= 60) {
@@ -137,7 +190,7 @@ export function IntroCinematic() {
         fireOnce('s_seal_slam', () => audioEngine.play('blastdoor_slam', 0));
       }
     }
-  }, [elapsedMs, intensity]);
+  }, [elapsedMs, intensity, selectedCaseId]);
 
   if (!intro || !startRoom || beats.length === 0) return null;
 

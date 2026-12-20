@@ -1,17 +1,29 @@
 import { create } from 'zustand';
 import { getCaseById } from '../../cases';
-import type { Difficulty, IntensityMode } from '../../cases/types';
+import type { CaseManifest, Difficulty, IntensityMode } from '../../cases/types';
 import {
   generatePhysicsRunConfig,
   type FuseWiringMode,
   type PhysicsRunConfig,
 } from '../../cases/physics-blackout/rngGenerator';
+import {
+  generateBiologyRunConfig,
+  type BiologyRunConfig,
+} from '../../cases/biology-outbreak/rngGenerator';
 
 export type ScreenMode = 'lobby' | 'intro' | 'explore';
-export type PuzzleId = 'breaker_panel' | 'fuse_console' | 'counterweight_lock';
-export type NoiseEventKind = 'breaker_short' | 'fuse_overload' | 'bolt_clang';
+export type PuzzleId = string;
+export type NoiseEventKind =
+  | 'breaker_short'
+  | 'fuse_overload'
+  | 'bolt_clang'
+  | 'bio_contaminant'
+  | 'bio_sequence_error'
+  | 'bio_antibiotic_error'
+  | 'bio_purge_blocked';
 export type ThreatPhase = 'calm' | 'stalking' | 'warning' | 'passing';
 export type DefeatCause = 'timeout' | 'caught';
+export type BioStorageRoom = 'wetlab' | 'genetics' | 'microlab';
 
 export interface NoiseEventRecord {
   kind: NoiseEventKind;
@@ -40,8 +52,17 @@ function generateRunSeed(): string {
   return out;
 }
 
+function buildInitialSolvedPuzzles(manifest: CaseManifest): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const cu of manifest.closeups) {
+    out[cu.id] = false;
+  }
+  return out;
+}
+
 const initialSeed = generateRunSeed();
 const initialPhysicsRun = generatePhysicsRunConfig(initialSeed, 'junior');
+const initialBiologyRun = generateBiologyRunConfig(initialSeed, 'junior');
 
 export interface GameState {
   screen: ScreenMode;
@@ -65,9 +86,10 @@ export interface GameState {
   remainingSec: number;
   runSeed: string;
   physicsRun: PhysicsRunConfig;
+  biologyRun: BiologyRunConfig;
 
   /** Progression & persistent machine state across room transitions */
-  solvedPuzzles: Record<PuzzleId, boolean>;
+  solvedPuzzles: Record<string, boolean>;
   breakerSwitches: Record<string, boolean>;
   fuseSlots: [string | null, string | null];
   fuseMode: FuseWiringMode;
@@ -76,6 +98,16 @@ export interface GameState {
   collectedWeightIds: string[];
   /** Hidden at game start (no spoilers); reveals once player inspects Counterweight Lock or collects a weight */
   counterweightHudRevealed: boolean;
+
+  /** Phase 2 Biology isolated gameplay state */
+  bioPpeEquipped: boolean;
+  bioStorageCollected: Record<BioStorageRoom, boolean>;
+  bioOsmosisWells: [string | null, string | null];
+  bioDnaSlots: Array<string | null>;
+  bioAntibioticPorts: [string | null, string | null];
+  bioCanisterSynthesized: boolean;
+  bioCanisterDocked: boolean;
+  bioVentPurged: boolean;
 
   /** Noise telemetry & ThreatDirector state */
   noiseEvents: NoiseEventRecord[];
@@ -116,6 +148,7 @@ export interface GameState {
   setStalkRoomId: (roomId: string | null) => void;
   setEncounterCooldown: (durationSec: number) => void;
   triggerDefeat: (cause: DefeatCause) => void;
+  triggerEscape: () => void;
   isAttackOnCooldown: () => boolean;
   getCooldownRemainingSec: () => number;
 
@@ -129,17 +162,43 @@ export interface GameState {
   selectNote: (clueId: string) => void;
   toggleReadableNotesMode: () => void;
 
-  // Machine interaction actions
+  // Phase 1 Physics machine interaction actions
   toggleBreakerSwitch: (bayId: string) => void;
   resetBreakerSwitches: () => void;
   setFuseMode: (mode: FuseWiringMode) => void;
   setFuseSlot: (slotIndex: 0 | 1, cartridgeId: string | null) => void;
   clearFuseSlots: () => void;
   placeCounterweight: (weightId: string, notch: number | null) => void;
+
+  // Phase 2 Biology interaction actions
+  equipBioPpe: () => void;
+  collectBioStorage: (room: BioStorageRoom) => void;
+  setBioOsmosisWell: (wellIndex: 0 | 1, vialId: string | null) => void;
+  setBioDnaSlot: (slotIndex: number, cartridgeId: string | null) => void;
+  clearBioDnaSlots: () => void;
+  setBioAntibioticPort: (portIndex: 0 | 1, abxId: string | null) => void;
+  dockBioCanister: () => void;
+  completeBioVentPurge: () => void;
+
   markPuzzleSolved: (puzzleId: PuzzleId) => void;
   recordNoise: (kind: NoiseEventKind, intensity?: number) => void;
   resetNoiseMeter: () => void;
 }
+
+const DEFAULT_BIO_STATE = {
+  bioPpeEquipped: false,
+  bioStorageCollected: {
+    wetlab: false,
+    genetics: false,
+    microlab: false,
+  } as Record<BioStorageRoom, boolean>,
+  bioOsmosisWells: [null, null] as [string | null, string | null],
+  bioDnaSlots: [null, null, null, null, null, null] as Array<string | null>,
+  bioAntibioticPorts: [null, null] as [string | null, string | null],
+  bioCanisterSynthesized: false,
+  bioCanisterDocked: false,
+  bioVentPurged: false,
+};
 
 export const useGameStore = create<GameState>((set, get) => ({
   screen: 'lobby',
@@ -162,18 +221,17 @@ export const useGameStore = create<GameState>((set, get) => ({
   remainingSec: 600,
   runSeed: initialSeed,
   physicsRun: initialPhysicsRun,
+  biologyRun: initialBiologyRun,
 
-  solvedPuzzles: {
-    breaker_panel: false,
-    fuse_console: false,
-    counterweight_lock: false,
-  },
+  solvedPuzzles: buildInitialSolvedPuzzles(getCaseById('physics-blackout')),
   breakerSwitches: {},
   fuseSlots: [null, null],
   fuseMode: 'series',
   counterweightPlacements: {},
   collectedWeightIds: [initialPhysicsRun.counterweight.initialWeightId],
   counterweightHudRevealed: false,
+
+  ...DEFAULT_BIO_STATE,
 
   noiseEvents: [],
   noiseMeter: 0,
@@ -189,6 +247,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   debugQa: detectDebugQa(),
 
   setSelectedCase: (selectedCaseId) => {
+    const state = get();
     const manifest = getCaseById(selectedCaseId);
     const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
     set({
@@ -196,16 +255,21 @@ export const useGameStore = create<GameState>((set, get) => ({
       currentRoomId: manifest.startingRoomId,
       roomInitialPan: startRoom?.initialPan ?? 0.5,
       remainingSec: manifest.durationSec,
+      solvedPuzzles: buildInitialSolvedPuzzles(manifest),
+      physicsRun: generatePhysicsRunConfig(state.runSeed, state.difficulty),
+      biologyRun: generateBiologyRunConfig(state.runSeed, state.difficulty),
     });
   },
 
   setDifficulty: (difficulty) =>
     set((s) => {
-      const nextRun = generatePhysicsRunConfig(s.runSeed, difficulty);
+      const nextPhysics = generatePhysicsRunConfig(s.runSeed, difficulty);
+      const nextBio = generateBiologyRunConfig(s.runSeed, difficulty);
       return {
         difficulty,
-        physicsRun: nextRun,
-        collectedWeightIds: [nextRun.counterweight.initialWeightId],
+        physicsRun: nextPhysics,
+        biologyRun: nextBio,
+        collectedWeightIds: [nextPhysics.counterweight.initialWeightId],
       };
     }),
 
@@ -225,7 +289,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     const manifest = getCaseById(state.selectedCaseId);
     const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
     const nextSeed = generateRunSeed();
-    const nextRun = generatePhysicsRunConfig(nextSeed, state.difficulty);
+    const nextPhysics = generatePhysicsRunConfig(nextSeed, state.difficulty);
+    const nextBio = generateBiologyRunConfig(nextSeed, state.difficulty);
     const hasIntro = Boolean(manifest.intro && manifest.intro.beats.length > 0);
     set({
       screen: hasIntro ? 'intro' : 'explore',
@@ -239,18 +304,20 @@ export const useGameStore = create<GameState>((set, get) => ({
       remainingSec: manifest.durationSec,
       flashlightOn: true,
       runSeed: nextSeed,
-      physicsRun: nextRun,
-      solvedPuzzles: {
-        breaker_panel: false,
-        fuse_console: false,
-        counterweight_lock: false,
-      },
+      physicsRun: nextPhysics,
+      biologyRun: nextBio,
+      solvedPuzzles: buildInitialSolvedPuzzles(manifest),
       breakerSwitches: {},
       fuseSlots: [null, null],
       fuseMode: 'series',
       counterweightPlacements: {},
-      collectedWeightIds: [nextRun.counterweight.initialWeightId],
+      collectedWeightIds: [nextPhysics.counterweight.initialWeightId],
       counterweightHudRevealed: false,
+      ...DEFAULT_BIO_STATE,
+      bioStorageCollected: { wetlab: false, genetics: false, microlab: false },
+      bioOsmosisWells: [null, null],
+      bioDnaSlots: [null, null, null, null, null, null],
+      bioAntibioticPorts: [null, null],
       noiseEvents: [],
       noiseMeter: 0,
       threatPhase: 'calm',
@@ -281,7 +348,8 @@ export const useGameStore = create<GameState>((set, get) => ({
     const manifest = getCaseById(state.selectedCaseId);
     const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
     const nextSeed = generateRunSeed();
-    const nextRun = generatePhysicsRunConfig(nextSeed, state.difficulty);
+    const nextPhysics = generatePhysicsRunConfig(nextSeed, state.difficulty);
+    const nextBio = generateBiologyRunConfig(nextSeed, state.difficulty);
     set({
       screen: 'lobby',
       setupModalOpen: false,
@@ -295,18 +363,20 @@ export const useGameStore = create<GameState>((set, get) => ({
       remainingSec: manifest.durationSec,
       flashlightOn: true,
       runSeed: nextSeed,
-      physicsRun: nextRun,
-      solvedPuzzles: {
-        breaker_panel: false,
-        fuse_console: false,
-        counterweight_lock: false,
-      },
+      physicsRun: nextPhysics,
+      biologyRun: nextBio,
+      solvedPuzzles: buildInitialSolvedPuzzles(manifest),
       breakerSwitches: {},
       fuseSlots: [null, null],
       fuseMode: 'series',
       counterweightPlacements: {},
-      collectedWeightIds: [nextRun.counterweight.initialWeightId],
+      collectedWeightIds: [nextPhysics.counterweight.initialWeightId],
       counterweightHudRevealed: false,
+      ...DEFAULT_BIO_STATE,
+      bioStorageCollected: { wetlab: false, genetics: false, microlab: false },
+      bioOsmosisWells: [null, null],
+      bioDnaSlots: [null, null, null, null, null, null],
+      bioAntibioticPorts: [null, null],
       noiseEvents: [],
       noiseMeter: 0,
       threatPhase: 'calm',
@@ -369,6 +439,21 @@ export const useGameStore = create<GameState>((set, get) => ({
       };
     }),
 
+  triggerEscape: () =>
+    set((s) => {
+      if (s.escaped || s.defeatCause !== null) return s;
+      const manifest = getCaseById(s.selectedCaseId);
+      return {
+        escaped: true,
+        escapedElapsedSec:
+          s.escapedElapsedSec === null ? manifest.durationSec - s.remainingSec : s.escapedElapsedSec,
+        threatPhase: 'calm',
+        stalkRoomId: null,
+        activeCloseupId: null,
+        fieldNotesOpen: false,
+      };
+    }),
+
   isAttackOnCooldown: () => {
     const state = get();
     if (state.threatCooldownUntilElapsedSec <= 0) return false;
@@ -400,7 +485,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       activeCloseupId: closeupId,
       fieldNotesOpen: false,
       counterweightHudRevealed:
-        closeupId === 'counterweight_lock' ? true : s.counterweightHudRevealed,
+        s.selectedCaseId === 'physics-blackout' && closeupId === 'counterweight_lock'
+          ? true
+          : s.counterweightHudRevealed,
     })),
 
   closeCloseup: () => set({ activeCloseupId: null }),
@@ -435,6 +522,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   selectNote: (clueId) => set({ activeNoteId: clueId }),
   toggleReadableNotesMode: () => set((s) => ({ readableNotesMode: !s.readableNotesMode })),
 
+  // Phase 1 Physics actions
   toggleBreakerSwitch: (bayId) =>
     set((s) => {
       if (s.solvedPuzzles.breaker_panel) return s;
@@ -488,13 +576,85 @@ export const useGameStore = create<GameState>((set, get) => ({
       return { counterweightPlacements: next };
     }),
 
+  // Phase 2 Biology actions
+  equipBioPpe: () => set({ bioPpeEquipped: true }),
+
+  collectBioStorage: (room) =>
+    set((s) => ({
+      bioStorageCollected: {
+        ...s.bioStorageCollected,
+        [room]: true,
+      },
+    })),
+
+  setBioOsmosisWell: (wellIndex, vialId) =>
+    set((s) => {
+      if (s.solvedPuzzles.osmosis_stabilizer) return s;
+      const next: [string | null, string | null] = [...s.bioOsmosisWells] as [
+        string | null,
+        string | null,
+      ];
+      if (vialId !== null) {
+        const other: 0 | 1 = wellIndex === 0 ? 1 : 0;
+        if (next[other] === vialId) next[other] = null;
+      }
+      next[wellIndex] = vialId;
+      return { bioOsmosisWells: next };
+    }),
+
+  setBioDnaSlot: (slotIndex, cartridgeId) =>
+    set((s) => {
+      if (s.solvedPuzzles.dna_sequencer) return s;
+      if (slotIndex < 0 || slotIndex >= 6) return s;
+      const next = [...s.bioDnaSlots];
+      if (cartridgeId !== null) {
+        const prevIdx = next.indexOf(cartridgeId);
+        if (prevIdx !== -1) next[prevIdx] = null;
+      }
+      next[slotIndex] = cartridgeId;
+      return { bioDnaSlots: next };
+    }),
+
+  clearBioDnaSlots: () => set({ bioDnaSlots: [null, null, null, null, null, null] }),
+
+  setBioAntibioticPort: (portIndex, abxId) =>
+    set((s) => {
+      if (s.solvedPuzzles.antibiotic_analyzer) return s;
+      const next: [string | null, string | null] = [...s.bioAntibioticPorts] as [
+        string | null,
+        string | null,
+      ];
+      if (abxId !== null) {
+        const other: 0 | 1 = portIndex === 0 ? 1 : 0;
+        if (next[other] === abxId) next[other] = null;
+      }
+      next[portIndex] = abxId;
+      return { bioAntibioticPorts: next };
+    }),
+
+  dockBioCanister: () =>
+    set((s) => (s.bioCanisterSynthesized ? { bioCanisterDocked: true } : s)),
+
+  completeBioVentPurge: () =>
+    set((s) => ({
+      solvedPuzzles: { ...s.solvedPuzzles, vent_purge_console: true },
+      bioVentPurged: true,
+      threatPhase: 'calm',
+      stalkRoomId: null,
+    })),
+
   markPuzzleSolved: (puzzleId) =>
     set((s) => {
       const nextSolved = { ...s.solvedPuzzles, [puzzleId]: true };
       const manifest = getCaseById(s.selectedCaseId);
-      const isEscaped = puzzleId === 'counterweight_lock' || s.escaped;
+      const finalId =
+        manifest.finalPuzzleId ??
+        (s.selectedCaseId === 'physics-blackout' ? 'counterweight_lock' : undefined);
+      const isEscaped = (Boolean(finalId) && puzzleId === finalId) || s.escaped;
       return {
         solvedPuzzles: nextSolved,
+        bioCanisterSynthesized:
+          puzzleId === 'antibiotic_analyzer' ? true : s.bioCanisterSynthesized,
         escaped: isEscaped,
         escapedElapsedSec:
           isEscaped && s.escapedElapsedSec === null

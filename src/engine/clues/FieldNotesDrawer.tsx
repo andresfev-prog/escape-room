@@ -1,16 +1,21 @@
 import { useEffect } from 'preact/hooks';
 import type { ClueDefinition } from '../../cases/types';
 import type { PhysicsRunConfig } from '../../cases/physics-blackout/rngGenerator';
+import type { BiologyRunConfig } from '../../cases/biology-outbreak/rngGenerator';
 import { resolveClueCopy } from '../../cases/physics-blackout/clueContent';
+import { resolveBiologyClueCopy } from '../../cases/biology-outbreak/clueContent';
 import { audioEngine } from '../audio/OfflineAudioEngine';
 import { ClueDiagram } from './ClueDiagrams';
 
 interface FieldNotesDrawerProps {
   isOpen: boolean;
+  caseId: string;
+  sectorTag?: string;
   clues: ClueDefinition[];
   collectedClueIds: string[];
   activeNoteId: string | null;
   physicsRun: PhysicsRunConfig;
+  biologyRun: BiologyRunConfig;
   readableMode: boolean;
   onSelectNote: (clueId: string) => void;
   onToggleReadable: () => void;
@@ -19,22 +24,26 @@ interface FieldNotesDrawerProps {
 
 /**
  * Collectible Field Notes binder (starts empty — zero prefilled manuals).
- * Uses strict absolute .fn-paper-safe-box viewports inside each real Google Flow paper
- * so text can NEVER touch torn fibers, overlap the rusty binder clip, or cross the white
- * blueprint frame. Uses Special Elite typewriter ink in Paper View and IBM Plex Sans in Readable View.
+ * Reuses the real physical paper textures across Physics & Biology with strict
+ * .fn-paper-safe-box viewports and routes copy/diagrams cleanly by active caseId.
  */
 export function FieldNotesDrawer({
   isOpen,
+  caseId,
+  sectorTag,
   clues,
   collectedClueIds,
   activeNoteId,
   physicsRun,
+  biologyRun,
   readableMode,
   onSelectNote,
   onToggleReadable,
   onClose,
 }: FieldNotesDrawerProps) {
-  const { difficulty } = physicsRun;
+  const isBiology = caseId === 'biology-outbreak';
+  const difficulty = isBiology ? biologyRun.difficulty : physicsRun.difficulty;
+  const stampLabel = sectorTag ?? (isBiology ? 'BIO-CONTAINMENT C2' : 'SUB-LEVEL B4');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -58,7 +67,11 @@ export function FieldNotesDrawer({
     collectedClues[collectedClues.length - 1] ??
     null;
 
-  const copy = activeClue ? resolveClueCopy(activeClue, physicsRun) : null;
+  const copy = activeClue
+    ? isBiology
+      ? resolveBiologyClueCopy(activeClue, biologyRun)
+      : resolveClueCopy(activeClue, physicsRun)
+    : null;
   const isBlueprint = activeClue?.paperStyle === 'blueprint';
   const useLightInk = readableMode || Boolean(isBlueprint);
 
@@ -112,8 +125,9 @@ export function FieldNotesDrawer({
           <div className="field-notes-empty">
             <p className="fn-empty-title">BINDER EMPTY</p>
             <p className="fn-empty-sub">
-              Search lockers, turbine clipboards, drawers, and archive desks for physical notes.
-              Collected schematics remain accessible inside machine close-ups.
+              {isBiology
+                ? 'Search airlock notices, lab benches, biosafety hoods, and clipboards across Sector C2 for lab notes. Notes remain accessible inside machine close-ups.'
+                : 'Search lockers, turbine clipboards, drawers, and archive desks for physical notes. Collected schematics remain accessible inside machine close-ups.'}
             </p>
           </div>
         ) : (
@@ -154,6 +168,7 @@ export function FieldNotesDrawer({
                       <ClueDiagram
                         kind={activeClue.diagram}
                         physicsRun={physicsRun}
+                        biologyRun={biologyRun}
                         lightInk={true}
                       />
                     </div>
@@ -180,7 +195,7 @@ export function FieldNotesDrawer({
                     >
                       <div className="fn-paper-meta">
                         <span>{activeClue.code}</span>
-                        <span>SUB-LEVEL B4</span>
+                        <span>{stampLabel}</span>
                       </div>
                       <h2 className="fn-paper-heading">{copy.heading}</h2>
                       <p className="fn-paper-summary">{copy.summary}</p>
@@ -188,6 +203,7 @@ export function FieldNotesDrawer({
                         <ClueDiagram
                           kind={activeClue.diagram}
                           physicsRun={physicsRun}
+                          biologyRun={biologyRun}
                           lightInk={useLightInk}
                         />
                       </div>

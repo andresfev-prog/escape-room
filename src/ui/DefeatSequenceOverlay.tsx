@@ -171,33 +171,40 @@ export function DefeatSequenceOverlay({ activeCase, cause }: DefeatSequenceOverl
   }
 
   // Stage 3: Unified Game Over / Soft Lockdown Summary Card
-  const solvedCount = [
-    solvedPuzzles.breaker_panel,
-    solvedPuzzles.fuse_console,
-    solvedPuzzles.counterweight_lock,
-  ].filter(Boolean).length;
+  const totalSystems = Math.max(1, activeCase.closeups.length);
+  const solvedCount = activeCase.closeups.filter((cu) => Boolean(solvedPuzzles[cu.id])).length;
 
   const availableCluesCount = activeCase.clues.filter(
     (c) => !c.difficultyOnly || c.difficultyOnly === difficulty
   ).length;
 
   const survivedSec = Math.max(0, activeCase.durationSec - remainingSec);
+  const sectorTag = activeCase.sectorTag ?? 'SUB-LEVEL B4';
+  const isBiology = activeCase.id === 'biology-outbreak';
 
   const eyebrow = !isHorror
-    ? '00:00 // SUB-LEVEL B4 PERMANENT SEAL'
+    ? `00:00 // ${sectorTag} PERMANENT SEAL`
     : cause === 'timeout'
-      ? '00:00 // SUB-LEVEL B4 FATAL BREACH'
-      : 'SUB-LEVEL B4 // CONTACT FATAL';
+      ? `00:00 // ${sectorTag} FATAL BREACH`
+      : `${sectorTag} // CONTACT FATAL`;
 
   const title = !isHorror
-    ? 'LOCKDOWN COMPLETE — POWER LOST'
+    ? isBiology
+      ? 'CONTAINMENT LOCKDOWN — SECTOR SEALED'
+      : 'LOCKDOWN COMPLETE — POWER LOST'
     : 'SIGNAL LOST — YOU DID NOT SURVIVE';
 
   const subtitle = !isHorror
-    ? 'Emergency reserve power exhausted. All containment bulkheads have locked down.'
+    ? isBiology
+      ? 'Bio-containment timer expired. Sector C2 bulkheads have locked permanently.'
+      : 'Emergency reserve power exhausted. All containment bulkheads have locked down.'
     : cause === 'timeout'
-      ? 'Power failed. The airlock sealed permanently — it found you in the dark.'
-      : 'It caught you in the dark before you could unlock the airlock.';
+      ? isBiology
+        ? 'Containment failed. The airlock sealed permanently — Specimen C2 found you in the dark.'
+        : 'Power failed. The airlock sealed permanently — it found you in the dark.'
+      : isBiology
+        ? 'Specimen C2 caught you in the dark before you could purge the airlock.'
+        : 'It caught you in the dark before you could unlock the airlock.';
 
   const timeMetricLabel = cause === 'timeout' ? 'TIME SURVIVED' : 'TIME LEFT';
   const timeMetricValue =
@@ -220,8 +227,10 @@ export function DefeatSequenceOverlay({ activeCase, cause }: DefeatSequenceOverl
 
         <dl className="summary-metrics-grid">
           <div className="summary-metric">
-            <dt>SYSTEMS RESTORED</dt>
-            <dd>{solvedCount} / 3</dd>
+            <dt>{isBiology ? 'STAGES CLEARED' : 'SYSTEMS RESTORED'}</dt>
+            <dd>
+              {solvedCount} / {totalSystems}
+            </dd>
           </div>
           <div className="summary-metric">
             <dt>FIELD NOTES</dt>

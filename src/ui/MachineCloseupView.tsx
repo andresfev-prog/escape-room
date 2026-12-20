@@ -7,6 +7,10 @@ import { audioEngine } from '../engine/audio/OfflineAudioEngine';
 import { BreakerPanelView } from '../cases/physics-blackout/puzzles/BreakerPanelView';
 import { FuseConsoleView } from '../cases/physics-blackout/puzzles/FuseConsoleView';
 import { CounterweightLockView } from '../cases/physics-blackout/puzzles/CounterweightLockView';
+import { OsmosisStabilizerView } from '../cases/biology-outbreak/puzzles/OsmosisStabilizerView';
+import { DnaSequencerView } from '../cases/biology-outbreak/puzzles/DnaSequencerView';
+import { AntibioticAnalyzerView } from '../cases/biology-outbreak/puzzles/AntibioticAnalyzerView';
+import { VentPurgeConsoleView } from '../cases/biology-outbreak/puzzles/VentPurgeConsoleView';
 
 interface MachineCloseupViewProps {
   closeup: MachineCloseupDefinition;
@@ -22,9 +26,9 @@ interface MachineCloseupViewProps {
 
 /**
  * Diegetic Machine Close-up View:
- * Renders the real 16:9 Google Flow close-up in `fitMode="contain"` (C0 = 0.50 zero-disparity
- * interactive control plane) and mounts the live SVG/Canvas interactive physics machine inside
- * the pixel-locked .closeup-mount-layer.
+ * Renders the real 16:9 close-up in `fitMode="contain"` (C0 = 0.50 zero-disparity
+ * interactive control plane) and mounts the live SVG/Canvas machine for the active case
+ * inside the pixel-locked .closeup-mount-layer.
  */
 export function MachineCloseupView({
   closeup,
@@ -38,6 +42,7 @@ export function MachineCloseupView({
   canFullscreen = false,
 }: MachineCloseupViewProps) {
   const {
+    selectedCaseId,
     difficulty,
     anaglyphEnabled,
     stereoScale,
@@ -47,11 +52,20 @@ export function MachineCloseupView({
     collectedWeightIds,
     counterweightHudRevealed,
     physicsRun,
+    biologyRun,
     solvedPuzzles,
     breakerSwitches,
     fuseMode,
     fuseSlots,
     counterweightPlacements,
+    bioPpeEquipped,
+    bioStorageCollected,
+    bioOsmosisWells,
+    bioDnaSlots,
+    bioAntibioticPorts,
+    bioCanisterSynthesized,
+    bioCanisterDocked,
+    bioVentPurged,
     threatPhase,
     toggleAnaglyph,
     toggleFlashlight,
@@ -60,6 +74,12 @@ export function MachineCloseupView({
     setFuseMode,
     setFuseSlot,
     placeCounterweight,
+    setBioOsmosisWell,
+    setBioDnaSlot,
+    clearBioDnaSlots,
+    setBioAntibioticPort,
+    dockBioCanister,
+    completeBioVentPurge,
     markPuzzleSolved,
     recordNoise,
   } = useGameStore();
@@ -70,6 +90,8 @@ export function MachineCloseupView({
     setStatusLine(null);
   }, [closeup.id]);
 
+  const isPhysics = selectedCaseId === 'physics-blackout';
+  const isBiology = selectedCaseId === 'biology-outbreak';
   const mountAccent = toDuboisOverlayColor(DIEGETIC_PALETTE.amberMuted, anaglyphEnabled);
   const urgentKillLight = threatPhase === 'warning' && flashlightOn;
   const blackoutDark = !flashlightOn;
@@ -78,38 +100,94 @@ export function MachineCloseupView({
   const totalWeightsCount = physicsRun.counterweight.trayWeights.length;
 
   const defaultLine = (() => {
-    if (closeup.id === 'breaker_panel') {
-      return solvedPuzzles.breaker_panel
-        ? 'MAIN BUS ONLINE — Generator Bay power restored to Workshop.'
-        : closeup.bottomHint;
+    // Phase 1 Physics messages (unchanged)
+    if (isPhysics) {
+      if (closeup.id === 'breaker_panel') {
+        return solvedPuzzles.breaker_panel
+          ? 'MAIN BUS ONLINE — Generator Bay power restored to Workshop.'
+          : closeup.bottomHint;
+      }
+      if (closeup.id === 'fuse_console') {
+        if (solvedPuzzles.fuse_console) {
+          return 'MAGNETIC LATCH OPEN — Counterweight tray released in Primary Airlock.';
+        }
+        if (!solvedPuzzles.breaker_panel) {
+          return 'NO POWER — Restore Main Breaker Panel in Generator Bay first.';
+        }
+        return closeup.bottomHint;
+      }
+      if (closeup.id === 'counterweight_lock') {
+        if (solvedPuzzles.counterweight_lock) {
+          return 'BLAST DOOR UNSEALED — Escape corridor open.';
+        }
+        if (difficulty === 'senior' && !hasSeniorBlueprint) {
+          return 'Check Archive blueprint for MK-I/II/III mass values.';
+        }
+        if (!solvedPuzzles.fuse_console && collectedWeightsCount > 1) {
+          return 'TRAY LOCKED — Energize Workshop Fuse Console to release weights.';
+        }
+        if (collectedWeightsCount < totalWeightsCount) {
+          return `Additional counterweights missing (${collectedWeightsCount}/${totalWeightsCount}). Search the sub-level rooms.`;
+        }
+        if (!solvedPuzzles.fuse_console) {
+          return 'TRAY LOCKED — Energize Workshop Fuse Console to release weights.';
+        }
+        return closeup.bottomHint;
+      }
     }
-    if (closeup.id === 'fuse_console') {
-      if (solvedPuzzles.fuse_console) {
-        return 'MAGNETIC LATCH OPEN — Counterweight tray released in Primary Airlock.';
+
+    // Phase 2 Biology diegetic messages (empty tray + strict sequential order 1 -> 2 -> 3 + PPE check)
+    if (isBiology) {
+      if (closeup.id === 'osmosis_stabilizer') {
+        if (solvedPuzzles.osmosis_stabilizer) {
+          return 'STAGE 01 COMPLETE — Isotonic 0.90% NaCl locked. Proceed to Genetics Lab.';
+        }
+        if (!bioStorageCollected.wetlab) {
+          return 'TRAY EMPTY — Collect the 5-vial rack from the Wet Lab refrigerator first.';
+        }
+        return closeup.bottomHint;
       }
-      if (!solvedPuzzles.breaker_panel) {
-        return 'NO POWER — Restore Main Breaker Panel in Generator Bay first.';
+      if (closeup.id === 'dna_sequencer') {
+        if (solvedPuzzles.dna_sequencer) {
+          return 'STAGE 02 COMPLETE — DNA Bio-Key verified. Microbiology Analyzer unlocked.';
+        }
+        if (!solvedPuzzles.osmosis_stabilizer) {
+          return 'STAGE 01 LOCKED — Stabilize Cell Osmosis in Wet Lab before sequencing DNA.';
+        }
+        if (!bioStorageCollected.genetics) {
+          return 'TRAY EMPTY — Retrieve base cartridges from the Genetics Cryogenic Drawer first.';
+        }
+        return closeup.bottomHint;
       }
-      return closeup.bottomHint;
+      if (closeup.id === 'antibiotic_analyzer') {
+        if (solvedPuzzles.antibiotic_analyzer) {
+          return 'C2 NEUTRALIZING CANISTER SYNTHESIZED — Take it to the Airlock HEPA Console.';
+        }
+        if (!solvedPuzzles.dna_sequencer) {
+          return 'STAGE 02 LOCKED — Verify DNA Bio-Key in Genetics Lab first.';
+        }
+        if (!bioStorageCollected.microlab) {
+          return 'TRAY EMPTY — Collect the 4 antibiotic vials from the Micro Lab incubator first.';
+        }
+        return closeup.bottomHint;
+      }
+      if (closeup.id === 'vent_purge_console') {
+        if (bioVentPurged) {
+          return 'HEPA PURGE COMPLETE — Step back and press the green Airlock release button!';
+        }
+        if (!bioPpeEquipped) {
+          return 'PPE MISSING — Equip Level-4 Biosuit from the Airlock cabinet before purging.';
+        }
+        if (!bioCanisterSynthesized) {
+          return 'NO CANISTER — Complete Stages 1 → 2 → 3 to synthesize C2 Neutralizing Canister.';
+        }
+        if (!bioCanisterDocked) {
+          return 'Tap the left HEPA bay to dock the C2 Neutralizing Canister.';
+        }
+        return 'C2 Canister docked & PPE sealed — pull VENT PURGE lever right!';
+      }
     }
-    if (closeup.id === 'counterweight_lock') {
-      if (solvedPuzzles.counterweight_lock) {
-        return 'BLAST DOOR UNSEALED — Escape corridor open.';
-      }
-      if (difficulty === 'senior' && !hasSeniorBlueprint) {
-        return 'Check Archive blueprint for MK-I/II/III mass values.';
-      }
-      if (!solvedPuzzles.fuse_console && collectedWeightsCount > 1) {
-        return 'TRAY LOCKED — Energize Workshop Fuse Console to release weights.';
-      }
-      if (collectedWeightsCount < totalWeightsCount) {
-        return `Additional counterweights missing (${collectedWeightsCount}/${totalWeightsCount}). Search the sub-level rooms.`;
-      }
-      if (!solvedPuzzles.fuse_console) {
-        return 'TRAY LOCKED — Energize Workshop Fuse Console to release weights.';
-      }
-      return closeup.bottomHint;
-    }
+
     return closeup.bottomHint;
   })();
 
@@ -135,11 +213,12 @@ export function MachineCloseupView({
           style={{ '--mount-accent': mountAccent } as Record<string, string>}
           data-closeup-id={closeup.id}
         >
-          {closeup.id === 'breaker_panel' && (
+          {/* Phase 1 Physics Close-ups (untouched) */}
+          {isPhysics && closeup.id === 'breaker_panel' && (
             <BreakerPanelView
               config={physicsRun.breaker}
               switches={breakerSwitches}
-              solved={solvedPuzzles.breaker_panel}
+              solved={Boolean(solvedPuzzles.breaker_panel)}
               anaglyphEnabled={anaglyphEnabled}
               onToggleSwitch={toggleBreakerSwitch}
               onResetSwitches={resetBreakerSwitches}
@@ -149,11 +228,11 @@ export function MachineCloseupView({
             />
           )}
 
-          {closeup.id === 'fuse_console' && (
+          {isPhysics && closeup.id === 'fuse_console' && (
             <FuseConsoleView
               config={physicsRun.fuse}
-              powered={solvedPuzzles.breaker_panel}
-              solved={solvedPuzzles.fuse_console}
+              powered={Boolean(solvedPuzzles.breaker_panel)}
+              solved={Boolean(solvedPuzzles.fuse_console)}
               mode={fuseMode}
               slots={fuseSlots}
               anaglyphEnabled={anaglyphEnabled}
@@ -165,17 +244,78 @@ export function MachineCloseupView({
             />
           )}
 
-          {closeup.id === 'counterweight_lock' && (
+          {isPhysics && closeup.id === 'counterweight_lock' && (
             <CounterweightLockView
               config={physicsRun.counterweight}
-              unlocked={solvedPuzzles.fuse_console}
-              solved={solvedPuzzles.counterweight_lock}
+              unlocked={Boolean(solvedPuzzles.fuse_console)}
+              solved={Boolean(solvedPuzzles.counterweight_lock)}
               placements={counterweightPlacements}
               collectedWeightIds={collectedWeightIds}
               hasSeniorBlueprint={hasSeniorBlueprint}
               anaglyphEnabled={anaglyphEnabled}
               onPlaceWeight={placeCounterweight}
               onSolve={() => markPuzzleSolved('counterweight_lock')}
+              onNoise={recordNoise}
+              onStatusChange={setStatusLine}
+            />
+          )}
+
+          {/* Phase 2 Biology Close-ups */}
+          {isBiology && closeup.id === 'osmosis_stabilizer' && (
+            <OsmosisStabilizerView
+              config={biologyRun.osmosis}
+              storageCollected={bioStorageCollected.wetlab}
+              solved={Boolean(solvedPuzzles.osmosis_stabilizer)}
+              wells={bioOsmosisWells}
+              anaglyphEnabled={anaglyphEnabled}
+              onSetWell={setBioOsmosisWell}
+              onSolve={() => markPuzzleSolved('osmosis_stabilizer')}
+              onNoise={recordNoise}
+              onStatusChange={setStatusLine}
+            />
+          )}
+
+          {isBiology && closeup.id === 'dna_sequencer' && (
+            <DnaSequencerView
+              config={biologyRun.dna}
+              osmosisSolved={Boolean(solvedPuzzles.osmosis_stabilizer)}
+              storageCollected={bioStorageCollected.genetics}
+              solved={Boolean(solvedPuzzles.dna_sequencer)}
+              slots={bioDnaSlots}
+              anaglyphEnabled={anaglyphEnabled}
+              onSetSlot={setBioDnaSlot}
+              onClearSlots={clearBioDnaSlots}
+              onSolve={() => markPuzzleSolved('dna_sequencer')}
+              onNoise={recordNoise}
+              onStatusChange={setStatusLine}
+            />
+          )}
+
+          {isBiology && closeup.id === 'antibiotic_analyzer' && (
+            <AntibioticAnalyzerView
+              config={biologyRun.antibiotic}
+              dnaSolved={Boolean(solvedPuzzles.dna_sequencer)}
+              storageCollected={bioStorageCollected.microlab}
+              solved={Boolean(solvedPuzzles.antibiotic_analyzer)}
+              ports={bioAntibioticPorts}
+              anaglyphEnabled={anaglyphEnabled}
+              onSetPort={setBioAntibioticPort}
+              onSolve={() => markPuzzleSolved('antibiotic_analyzer')}
+              onNoise={recordNoise}
+              onStatusChange={setStatusLine}
+            />
+          )}
+
+          {isBiology && closeup.id === 'vent_purge_console' && (
+            <VentPurgeConsoleView
+              ppeEquipped={bioPpeEquipped}
+              canisterSynthesized={bioCanisterSynthesized}
+              canisterDocked={bioCanisterDocked}
+              purged={bioVentPurged}
+              anaglyphEnabled={anaglyphEnabled}
+              onDockCanister={dockBioCanister}
+              onCompletePurge={completeBioVentPurge}
+              onStepBackAfterPurge={onStepBack}
               onNoise={recordNoise}
               onStatusChange={setStatusLine}
             />
@@ -192,7 +332,7 @@ export function MachineCloseupView({
       {/* Deep blackout darkness veil when flashlight is turned off inside a machine close-up */}
       {blackoutDark && <div className="closeup-blackout-veil" aria-hidden="true" />}
 
-      {/* Clean Close-up Top Bar: ← STEP BACK left, Field Notes + optional weights chip + toggles right */}
+      {/* Clean Close-up Top Bar: ← STEP BACK left, Field Notes + case-specific badges + toggles right */}
       <header className="closeup-hud-top">
         <button
           type="button"
@@ -211,7 +351,7 @@ export function MachineCloseupView({
         </div>
 
         <div className="hud-cluster hud-right">
-          {counterweightHudRevealed && (
+          {isPhysics && counterweightHudRevealed && (
             <span
               className={`hud-weights-chip ${collectedWeightsCount >= totalWeightsCount ? 'is-complete' : ''}`}
               data-hud-weights="true"
@@ -234,6 +374,19 @@ export function MachineCloseupView({
               </span>
             </span>
           )}
+
+          {isBiology && bioPpeEquipped && (
+            <span className="hud-bio-chip is-complete" data-hud-ppe="equipped" title="Level-4 PPE equipped">
+              <span>PPE</span>
+            </span>
+          )}
+
+          {isBiology && bioCanisterSynthesized && !bioVentPurged && (
+            <span className="hud-bio-chip is-canister" data-hud-canister="ready" title="C2 Canister ready">
+              <span>C2</span>
+            </span>
+          )}
+
           <button
             type="button"
             className="hud-btn is-lit"

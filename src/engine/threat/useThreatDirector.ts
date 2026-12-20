@@ -111,6 +111,10 @@ export function useThreatDirector(
       const i1 = new Image();
       i1.src = activeCase.threat.stalkSilhouetteImage;
     }
+    if (activeCase.threat.stalkSilhouetteAltImage) {
+      const i1b = new Image();
+      i1b.src = activeCase.threat.stalkSilhouetteAltImage;
+    }
     if (activeCase.threat.passShadowImage) {
       const i2 = new Image();
       i2.src = activeCase.threat.passShadowImage;
@@ -344,7 +348,8 @@ export function useThreatDirector(
       setStalkRoomId(room.id);
       audioEngine.play('breathing_binaural', 0.45);
     } else {
-      setStalkRoomId('room2_genbay');
+      const firstStalkRoom = activeCase.rooms.find((r) => r.supportsStalking);
+      if (firstStalkRoom) setStalkRoomId(firstStalkRoom.id);
     }
   }, [activeCase.rooms, setStalkRoomId]);
 

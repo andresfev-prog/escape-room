@@ -1,5 +1,5 @@
 import physicsManifest from './physics-blackout/manifest.json';
-import biologyManifest from './biology-dormant/manifest.json';
+import biologyManifest from './biology-outbreak/manifest.json';
 import chemistryManifest from './chemistry-sealed/manifest.json';
 import type { CaseManifest } from './types';
 

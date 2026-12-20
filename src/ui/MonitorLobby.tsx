@@ -114,7 +114,7 @@ export function MonitorLobby() {
       <header className="title-top-bar">
         <div className="title-sector-tag">
           <span className="status-dot" aria-hidden="true" />
-          <span>SUB-LEVEL B4 // EXP-0{activeCase.phase}</span>
+          <span>{activeCase.sectorTag ?? 'SUB-LEVEL B4'} // EXP-0{activeCase.phase}</span>
           {debugCoords && <span className="title-debug-pill">DEBUG COORDS</span>}
         </div>
 
@@ -214,7 +214,7 @@ export function MonitorLobby() {
         </div>
 
         <button type="button" className="btn-enter-sublevel" onClick={handleStart}>
-          ENTER SUB-LEVEL →
+          {activeCase.id === 'biology-outbreak' ? 'ENTER SECTOR C2 →' : 'ENTER SUB-LEVEL →'}
         </button>
       </main>
 
