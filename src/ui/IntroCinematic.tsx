@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getCaseById } from '../cases';
 import { useGameStore } from '../engine/state/gameStore';
 import { WebGL2AnaglyphCanvas } from '../engine/renderer/WebGL2AnaglyphCanvas';
@@ -6,8 +6,12 @@ import { preloadSceneTexturePair } from '../engine/renderer/proceduralScenes';
 import { audioEngine } from '../engine/audio/OfflineAudioEngine';
 
 /**
- * Configurable Multi-Expedition Cinematic Intro Sequence (~17 s).
- * Driven by manifest.json (`intro.beats`) so Biology & Chemistry reuse the exact player.
+ * Multi-Expedition Cinematic Intro Sequence:
+ * - Horror Mode (~17 s): 3 dedicated 3D shots (`intro_01` flooded tunnel zoom ->
+ *   `intro_02` corridor sprint chase with camera bob -> `intro_03` blast door closing
+ *   with entity hand -> hard slam cutting `00_intro.mp3`, pilot lamp blackout, revealing
+ *   sealed `room1_airlock`).
+ * - Soft Mode (~9 s): Enemy-free power grid collapse & automatic bulkhead seal over `room1_airlock`.
  * Keeps the 10:00 countdown strictly paused until completion or `SKIP INTRO` (unlocked at 2 s).
  */
 export function IntroCinematic() {
@@ -26,29 +30,46 @@ export function IntroCinematic() {
   const startRoom =
     activeCase.rooms.find((r) => r.id === activeCase.startingRoomId) ?? activeCase.rooms[0];
 
+  const beats = useMemo(() => {
+    if (!intro) return [];
+    if (intensity === 'soft' && intro.softBeats && intro.softBeats.length > 0) {
+      return intro.softBeats;
+    }
+    return intro.beats;
+  }, [intro, intensity]);
+
   const [elapsedMs, setElapsedMs] = useState(0);
   const cuesFiredRef = useRef<Set<string>>(new Set());
   const pausedRef = useRef(portraitPaused);
   pausedRef.current = portraitPaused;
 
-  // Preload starting room & stalk silhouette immediately so Beat 2 & Beat 3 never stutter
+  // Preload all intro scenes + starting room immediately so cuts have zero stutter
   useEffect(() => {
     if (startRoom) {
       preloadSceneTexturePair(startRoom.scene.rgb, startRoom.scene.depth);
     }
-    if (activeCase.threat.stalkSilhouetteImage) {
-      const img = new Image();
-      img.src = activeCase.threat.stalkSilhouetteImage;
+    for (const b of beats) {
+      if (b.scene) {
+        preloadSceneTexturePair(b.scene.rgb, b.scene.depth);
+      }
     }
-  }, [activeCase, startRoom]);
+  }, [beats, startRoom]);
+
+  // Ensure exclusive `00_intro.mp3` & chase SFX ALWAYS stop cleanly upon leaving Intro
+  useEffect(() => {
+    return () => {
+      audioEngine.stopIntroMusic(0.14);
+      audioEngine.stopThreatCues();
+    };
+  }, []);
 
   // Smooth 60 FPS timeline (pauses cleanly if device rotates to portrait)
   useEffect(() => {
-    if (!intro || intro.beats.length === 0) {
+    if (!intro || beats.length === 0) {
       finishIntro();
       return;
     }
-    const totalMs = intro.beats.reduce((acc, b) => acc + b.durationMs, 0);
+    const totalMs = beats.reduce((acc, b) => acc + b.durationMs, 0);
     let rafId = 0;
     let lastTs = performance.now();
     let accMs = 0;
@@ -60,6 +81,8 @@ export function IntroCinematic() {
         accMs += dt;
         setElapsedMs(accMs);
         if (accMs >= totalMs) {
+          audioEngine.stopIntroMusic(0.14);
+          audioEngine.stopThreatCues();
           finishIntro();
           return;
         }
@@ -69,9 +92,9 @@ export function IntroCinematic() {
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [intro, finishIntro]);
+  }, [intro, beats, finishIntro]);
 
-  // Trigger timed procedural audio cues cleanly once per beat milestone
+  // Trigger real recorded audio cues cleanly once per beat milestone
   useEffect(() => {
     const fireOnce = (key: string, fn: () => void) => {
       if (cuesFiredRef.current.has(key)) return;
@@ -79,40 +102,57 @@ export function IntroCinematic() {
       fn();
     };
 
-    if (elapsedMs >= 350) {
-      fireOnce('beat1_steps', () => audioEngine.play('intro_steps'));
-    }
-    if (elapsedMs >= 3100) {
-      fireOnce('beat1_power_drop', () => audioEngine.play('power_drop'));
-    }
-    if (elapsedMs >= 9100) {
-      fireOnce('beat2_flicker_hit', () => {
-        if (intensity === 'horror') {
-          audioEngine.play('bolt_clang', 0.15);
-        } else {
-          audioEngine.play('spark_short', 0);
-        }
-      });
-    }
-    if (elapsedMs >= 11500) {
-      fireOnce('beat3_slam', () => audioEngine.play('blastdoor_slam'));
+    if (intensity === 'horror') {
+      // Beat 1 (0..5.5s): 00_intro cinematic bed + distant gas-mask breathing
+      if (elapsedMs >= 60) {
+        fireOnce('h_music_start', () => audioEngine.startIntroMusic());
+      }
+      if (elapsedMs >= 1650) {
+        fireOnce('h_beat1_breath', () => audioEngine.play('intro_breath', 0));
+      }
+      // Beat 2 (5.5..11.5s): tension swell + rapid running footsteps + agitated breath
+      if (elapsedMs >= 5550) {
+        fireOnce('h_beat2_chase', () => {
+          audioEngine.swellIntroMusic();
+          audioEngine.play('intro_steps', 0);
+          audioEngine.play('intro_breath', 0.25);
+        });
+      }
+      if (elapsedMs >= 9100) {
+        fireOnce('h_beat2_steps2', () => audioEngine.play('intro_steps', 0));
+      }
+      // Beat 3 (11.5..17.0s): blast door slam at 13.75s -> full 02_door_move + hard cut of 00_intro
+      if (elapsedMs >= 13720) {
+        fireOnce('h_beat3_slam', () => {
+          audioEngine.stopIntroMusic(0.18);
+          audioEngine.play('blastdoor_slam', 0);
+        });
+      }
+    } else {
+      // Soft Mode (~9s): electrical collapse spark + containment bulkhead seal (no enemy audio)
+      if (elapsedMs >= 750) {
+        fireOnce('s_power_drop', () => audioEngine.play('power_drop', 0));
+      }
+      if (elapsedMs >= 4600) {
+        fireOnce('s_seal_slam', () => audioEngine.play('blastdoor_slam', 0));
+      }
     }
   }, [elapsedMs, intensity]);
 
-  if (!intro || !startRoom) return null;
+  if (!intro || !startRoom || beats.length === 0) return null;
 
   const totalMs = Math.max(
     1,
-    intro.beats.reduce((acc, b) => acc + b.durationMs, 0)
+    beats.reduce((acc, b) => acc + b.durationMs, 0)
   );
 
   // Locate current beat and normalized progress [0..1]
   let cursor = 0;
   let beatIdx = 0;
   let beatLocalMs = 0;
-  for (let i = 0; i < intro.beats.length; i++) {
-    const b = intro.beats[i];
-    if (elapsedMs < cursor + b.durationMs || i === intro.beats.length - 1) {
+  for (let i = 0; i < beats.length; i++) {
+    const b = beats[i];
+    if (elapsedMs < cursor + b.durationMs || i === beats.length - 1) {
       beatIdx = i;
       beatLocalMs = Math.max(0, Math.min(b.durationMs, elapsedMs - cursor));
       break;
@@ -120,79 +160,101 @@ export function IntroCinematic() {
     cursor += b.durationMs;
   }
 
-  const beat = intro.beats[beatIdx];
+  const beat = beats[beatIdx];
   const progress = Math.max(0, Math.min(1, beatLocalMs / Math.max(1, beat.durationMs)));
-  const smoothZoom = beat.zoomFrom + (beat.zoomTo - beat.zoomFrom) * progress;
-  const activeScene = beat.sceneKey === 'lobby' ? activeCase.lobbyScene : startRoom.scene;
+  const slamAtMs = beat.doorSlamAtMs ?? 0;
+  const postSlam = Boolean(beat.doorSlamImpact && beat.afterSlamSceneKey && beatLocalMs >= slamAtMs);
+
+  // Active 3D scene pair (Beat 3 switches cleanly from intro_03 closing door to sealed room1_airlock at slam)
+  const activeScene = postSlam
+    ? startRoom.scene
+    : beat.sceneKey === 'custom' && beat.scene
+      ? beat.scene
+      : beat.sceneKey === 'lobby'
+        ? activeCase.lobbyScene
+        : startRoom.scene;
+
+  // Smooth zoom + sprint camera bob in Beat 2 chase
+  let smoothZoom = beat.zoomFrom + (beat.zoomTo - beat.zoomFrom) * progress;
+  if (postSlam) {
+    const afterProg = Math.min(1, (beatLocalMs - slamAtMs) / Math.max(1, beat.durationMs - slamAtMs));
+    smoothZoom = 1.06 - afterProg * 0.06;
+  }
+
+  let focusX = beat.zoomFocus[0];
+  let focusY = beat.zoomFocus[1];
+  if (beat.cameraBob && !postSlam) {
+    const tSec = beatLocalMs / 1000;
+    focusX += Math.sin(tSec * 6.8) * 0.012;
+    focusY += Math.abs(Math.sin(tSec * 6.8)) * 0.022 - 0.01;
+  }
+
   const caption = intensity === 'horror' ? beat.captionHorror : beat.captionSoft;
 
-  // Beat 2 enemy silhouette in Horror Mode ONLY (vanishes after electric flicker at ~3.7s into beat)
-  const showDoorwayEnemy =
-    intensity === 'horror' &&
-    Boolean(beat.showEnemyInHorror) &&
-    Boolean(activeCase.threat.stalkSilhouetteImage) &&
-    beatLocalMs >= 650 &&
-    beatLocalMs < 3650;
-
-  // Electrical flicker pulse during Beat 2 climax (~3.4s..4.0s)
+  // Electrical flicker pulse in Soft Mode Beat 1 or just before Horror Beat 3 pilot blackout
   let flickerOverride = 1.0;
-  if (beat.id === 'beat_threshold' && beatLocalMs >= 3350 && beatLocalMs <= 4050) {
-    flickerOverride = Math.sin(beatLocalMs * 0.065) > 0 ? 1.25 : 0.16;
+  if (intensity === 'soft' && beat.id === 'soft_blackout' && beatLocalMs >= 750 && beatLocalMs <= 1650) {
+    flickerOverride = Math.sin(beatLocalMs * 0.055) > 0 ? 1.18 : 0.2;
+  } else if (beat.id === 'beat_blastdoor' && !postSlam && beatLocalMs >= slamAtMs - 340) {
+    // 3 overhead pilot lamps flicker and die right as door slams shut
+    flickerOverride = Math.sin(beatLocalMs * 0.08) > 0 ? 1.05 : 0.14;
   }
 
-  // Subtle camera shake during Beat 3 airlock door slam impact (first 650ms of Beat 3)
+  // Camera shake on Beat 2 chase urgency & heavy impact on blast door slam
   let shakeIntensity = 0;
-  if (beat.doorSlamImpact && beatLocalMs < 680) {
-    shakeIntensity = (1 - beatLocalMs / 680) * 0.62;
+  if (beat.cameraBob && !postSlam) {
+    shakeIntensity = 0.16;
+  }
+  if (beat.doorSlamImpact && beatLocalMs >= slamAtMs && beatLocalMs < slamAtMs + 720) {
+    const decay = 1 - (beatLocalMs - slamAtMs) / 720;
+    shakeIntensity = Math.max(shakeIntensity, decay * 0.78);
   }
 
-  // Brief hard dark cut at the start of Beat 3 (0..220ms) and smooth fade-in at Beat 1 (0..500ms)
+  // Clean cinematic black fades: opening fade-in, brief cut between shots, and slam blackout
   let curtainOpacity = 0;
-  if (beatIdx === 0 && beatLocalMs < 550) {
-    curtainOpacity = 1 - beatLocalMs / 550;
-  } else if (beat.doorSlamImpact && beatLocalMs < 240) {
-    curtainOpacity = 1 - beatLocalMs / 240;
+  if (beatIdx === 0 && beatLocalMs < 520) {
+    curtainOpacity = 1 - beatLocalMs / 520;
+  } else if (beatIdx > 0 && beatLocalMs < 180) {
+    curtainOpacity = 1 - beatLocalMs / 180;
+  } else if (
+    beat.doorSlamImpact &&
+    beat.afterSlamSceneKey &&
+    beatLocalMs >= slamAtMs - 70 &&
+    beatLocalMs < slamAtMs + 280
+  ) {
+    // Hard blackout cut hiding the transition from intro_03 closing hand to sealed room1_airlock
+    curtainOpacity =
+      beatLocalMs < slamAtMs + 80
+        ? 0.96
+        : Math.max(0, 1 - (beatLocalMs - (slamAtMs + 80)) / 200);
   }
 
   const canSkip = elapsedMs >= intro.skipUnlockMs;
 
   return (
-    <div className="intro-root" data-intro-beat={beat.id}>
+    <div
+      className="intro-root"
+      data-intro-beat={beat.id}
+      data-intro-mode={intensity}
+      data-intro-post-slam={postSlam ? 'true' : 'false'}
+    >
       <WebGL2AnaglyphCanvas
         scene={activeScene}
         fitMode="cover"
         anaglyphEnabled={anaglyphEnabled}
         stereoScale={stereoScale}
         flashlightOn={true}
-        ambientLevel={beat.sceneKey === 'lobby' ? 0.24 : 0.18}
-        lightRadius={beat.sceneKey === 'lobby' ? 0.64 : 0.56}
-        dustAmount={0.9}
+        ambientLevel={postSlam ? 0.17 : beat.id === 'beat_tunnel' ? 0.34 : 0.42}
+        lightRadius={postSlam ? 0.56 : 0.88}
+        dustAmount={postSlam ? 0.85 : 0.65}
         zoom={smoothZoom}
-        zoomFocus={beat.zoomFocus}
+        zoomFocus={[focusX, focusY]}
         shakeIntensity={shakeIntensity}
         flickerOverride={flickerOverride}
         pannable={false}
         initialPan={0.5}
         interactiveLight={false}
-      >
-        {/* Horror Mode Only: Distant shadowy silhouette lurking strictly inside the dark doorway aperture */}
-        {showDoorwayEnemy && activeCase.threat.stalkSilhouetteImage && (
-          <div
-            className="intro-doorway-enemy"
-            data-intro-enemy="visible"
-            aria-hidden="true"
-            style={{
-              transform: `scale(${(1.0 + (smoothZoom - 1.0) * 0.92).toFixed(3)})`,
-            }}
-          >
-            <img
-              src={activeCase.threat.stalkSilhouetteImage}
-              alt=""
-              draggable={false}
-            />
-          </div>
-        )}
-      </WebGL2AnaglyphCanvas>
+      />
 
       {/* Top Cinematic Strip: Paused Clock Indicator + 3D Toggle + Discreet Skip Intro (after 2s) */}
       <header className="intro-top-bar">
@@ -220,6 +282,8 @@ export function IntroCinematic() {
             disabled={!canSkip}
             onClick={() => {
               audioEngine.unlock();
+              audioEngine.stopIntroMusic(0.12);
+              audioEngine.stopThreatCues();
               audioEngine.play('click_metal');
               finishIntro();
             }}

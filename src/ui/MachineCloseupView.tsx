@@ -38,11 +38,14 @@ export function MachineCloseupView({
   canFullscreen = false,
 }: MachineCloseupViewProps) {
   const {
+    difficulty,
     anaglyphEnabled,
     stereoScale,
     flashlightOn,
     debugCoords,
     collectedClueIds,
+    collectedWeightIds,
+    counterweightHudRevealed,
     physicsRun,
     solvedPuzzles,
     breakerSwitches,
@@ -69,6 +72,10 @@ export function MachineCloseupView({
 
   const mountAccent = toDuboisOverlayColor(DIEGETIC_PALETTE.amberMuted, anaglyphEnabled);
   const urgentKillLight = threatPhase === 'warning' && flashlightOn;
+  const blackoutDark = !flashlightOn;
+  const hasSeniorBlueprint = collectedClueIds.includes('clue_3b_weight_blueprint');
+  const collectedWeightsCount = collectedWeightIds.length;
+  const totalWeightsCount = physicsRun.counterweight.trayWeights.length;
 
   const defaultLine = (() => {
     if (closeup.id === 'breaker_panel') {
@@ -89,6 +96,15 @@ export function MachineCloseupView({
       if (solvedPuzzles.counterweight_lock) {
         return 'BLAST DOOR UNSEALED — Escape corridor open.';
       }
+      if (difficulty === 'senior' && !hasSeniorBlueprint) {
+        return 'Check Archive blueprint for MK-I/II/III mass values.';
+      }
+      if (!solvedPuzzles.fuse_console && collectedWeightsCount > 1) {
+        return 'TRAY LOCKED — Energize Workshop Fuse Console to release weights.';
+      }
+      if (collectedWeightsCount < totalWeightsCount) {
+        return `Additional counterweights missing (${collectedWeightsCount}/${totalWeightsCount}). Search the sub-level rooms.`;
+      }
       if (!solvedPuzzles.fuse_console) {
         return 'TRAY LOCKED — Energize Workshop Fuse Console to release weights.';
       }
@@ -98,14 +114,14 @@ export function MachineCloseupView({
   })();
 
   return (
-    <div className="closeup-root">
+    <div className="closeup-root" data-closeup-darkened={blackoutDark ? 'true' : 'false'}>
       <WebGL2AnaglyphCanvas
         scene={closeup.scene}
         fitMode="contain"
         anaglyphEnabled={anaglyphEnabled}
         stereoScale={stereoScale}
         flashlightOn={flashlightOn}
-        ambientLevel={threatPhase === 'passing' ? 0.08 : 0.38}
+        ambientLevel={blackoutDark ? 0.025 : threatPhase === 'passing' ? 0.06 : 0.38}
         lightRadius={0.74}
         dustAmount={0.38}
         shakeIntensity={warningShake}
@@ -115,7 +131,7 @@ export function MachineCloseupView({
         debugCoords={debugCoords}
       >
         <div
-          className={`closeup-mount-layer ${debugCoords ? 'is-debug' : ''}`}
+          className={`closeup-mount-layer ${debugCoords ? 'is-debug' : ''} ${blackoutDark ? 'is-darkened' : ''}`}
           style={{ '--mount-accent': mountAccent } as Record<string, string>}
           data-closeup-id={closeup.id}
         >
@@ -155,6 +171,8 @@ export function MachineCloseupView({
               unlocked={solvedPuzzles.fuse_console}
               solved={solvedPuzzles.counterweight_lock}
               placements={counterweightPlacements}
+              collectedWeightIds={collectedWeightIds}
+              hasSeniorBlueprint={hasSeniorBlueprint}
               anaglyphEnabled={anaglyphEnabled}
               onPlaceWeight={placeCounterweight}
               onSolve={() => markPuzzleSolved('counterweight_lock')}
@@ -171,7 +189,10 @@ export function MachineCloseupView({
         </div>
       </WebGL2AnaglyphCanvas>
 
-      {/* Clean Close-up Top Bar: ← STEP BACK left, Field Notes + toggles right */}
+      {/* Deep blackout darkness veil when flashlight is turned off inside a machine close-up */}
+      {blackoutDark && <div className="closeup-blackout-veil" aria-hidden="true" />}
+
+      {/* Clean Close-up Top Bar: ← STEP BACK left, Field Notes + optional weights chip + toggles right */}
       <header className="closeup-hud-top">
         <button
           type="button"
@@ -190,6 +211,29 @@ export function MachineCloseupView({
         </div>
 
         <div className="hud-cluster hud-right">
+          {counterweightHudRevealed && (
+            <span
+              className={`hud-weights-chip ${collectedWeightsCount >= totalWeightsCount ? 'is-complete' : ''}`}
+              data-hud-weights="true"
+              aria-label={`Counterweights collected: ${collectedWeightsCount} of ${totalWeightsCount}`}
+              title={`Counterweights collected (${collectedWeightsCount}/${totalWeightsCount})`}
+            >
+              <svg className="hud-weights-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="3.6" r="2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <path
+                  d="M 4.4 6.2 H 11.6 L 13.4 13.8 H 2.6 Z"
+                  fill="currentColor"
+                  fillOpacity="0.22"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span>
+                {collectedWeightsCount}/{totalWeightsCount}
+              </span>
+            </span>
+          )}
           <button
             type="button"
             className="hud-btn is-lit"

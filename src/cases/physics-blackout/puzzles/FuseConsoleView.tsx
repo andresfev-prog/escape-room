@@ -23,7 +23,10 @@ interface FuseConsoleViewProps {
 }
 
 // Exact millimeter-calibrated coordinates on closeup_fuse_console_rgb.webp (1000 x 562.5)
-const SLOT_RECTS: readonly [{ x: number; y: number; w: number; h: number }, { x: number; y: number; w: number; h: number }] = [
+const SLOT_RECTS: readonly [
+  { x: number; y: number; w: number; h: number },
+  { x: number; y: number; w: number; h: number },
+] = [
   { x: 254, y: 332, w: 182, h: 52 }, // Slot 1 spanning brass clips 1 & 2
   { x: 564, y: 332, w: 182, h: 52 }, // Slot 2 spanning brass clips 3 & 4
 ];
@@ -33,6 +36,27 @@ const AMMETER_PIVOT = { x: 325, y: 202 };
 function ampsToDeg(amps: number): number {
   const clamped = Math.max(0, Math.min(12.4, amps));
   return -44 + (clamped / 12) * 88;
+}
+
+function polarToCart(cx: number, cy: number, radius: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return {
+    x: cx + Math.cos(rad) * radius,
+    y: cy + Math.sin(rad) * radius,
+  };
+}
+
+function describeArc(
+  cx: number,
+  cy: number,
+  radius: number,
+  startDeg: number,
+  endDeg: number
+): string {
+  const start = polarToCart(cx, cy, radius, startDeg);
+  const end = polarToCart(cx, cy, radius, endDeg);
+  const largeArc = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+  return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${radius} ${radius} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
 }
 
 export function FuseConsoleView({
@@ -125,7 +149,6 @@ export function FuseConsoleView({
       return;
     }
 
-    // Tap-to-Select toggle (also supports instant placement if user taps a slot next)
     setDraggingId(null);
     setDragPos(null);
     audioEngine.unlock();
@@ -142,9 +165,8 @@ export function FuseConsoleView({
       setSelectedId(null);
       return;
     }
-    // Tap installed cartridge to return it cleanly to the steel tray
     if (slots[slotIdx]) {
-      audioEngine.play('click_metal');
+      audioEngine.play('fuse_insert');
       onSetSlot(slotIdx, null);
     }
   };
@@ -166,6 +188,9 @@ export function FuseConsoleView({
       return;
     }
 
+    // Heavy load lever click reserved exclusively for power switches / ENGAGE LOAD
+    audioEngine.play('switch_heavy');
+
     const rEq = computeTwoSlotResistance(c1.ohms, c2.ohms, mode);
     const current = config.sourceVoltage / rEq;
     setNeedleAmps(current);
@@ -181,8 +206,7 @@ export function FuseConsoleView({
     }
 
     if (current < config.targetCurrent) {
-      audioEngine.play('click_metal');
-      setScreenStatus(`WEAK: ${current.toFixed(1)} A (NEED MORE)`);
+      setScreenStatus(`WEAK: ${current.toFixed(1)} A (NEED ${config.targetCurrent.toFixed(1)} A)`);
       onStatusChange(
         `UNDERLOAD (${current.toFixed(1)} A) — Lower total resistance to raise current.`
       );
@@ -190,7 +214,6 @@ export function FuseConsoleView({
       return;
     }
 
-    // Over-current: fuse trips violently + emits loud noise for ThreatDirector!
     audioEngine.play('fuse_blow');
     setBlownFlash(true);
     setScreenStatus(`OVERLOAD: ${current.toFixed(1)} A TRIP`);
@@ -204,7 +227,11 @@ export function FuseConsoleView({
     }, 950);
   };
 
-  const renderCartridgeGraphic = (
+  /**
+   * Photorealistic cylindrical industrial ceramic cartridge fuse with turned brass ferrules,
+   * specular tube lighting, knurled collar seams, geometric resistance bands, and stamped Ohms ink.
+   */
+  const renderCylindricalFuse = (
     cart: FuseCartridgeSpec,
     x: number,
     y: number,
@@ -212,60 +239,130 @@ export function FuseConsoleView({
     h: number,
     isSelected: boolean
   ) => {
-    const capW = w * 0.2;
+    const capW = Math.round(w * 0.21);
+    const bodyX = x + capW - 2;
+    const bodyW = w - capW * 2 + 4;
+    const tubeY = y + 4;
+    const tubeH = h - 8;
+
     return (
-      <g>
-        {/* Ceramic core */}
+      <g filter="url(#fcDropShadow)">
+        {/* Selection glow rim if tapped for Tap-to-Place */}
+        {isSelected && (
+          <rect
+            x={x - 3}
+            y={y - 1}
+            width={w + 6}
+            height={h + 2}
+            rx={h * 0.36}
+            fill="none"
+            stroke={colAmber}
+            strokeWidth="2.4"
+          />
+        )}
+
+        {/* Cylindrical aged porcelain/ceramic body */}
         <rect
-          x={x + capW - 2}
-          y={y + 4}
-          width={w - capW * 2 + 4}
-          height={h - 8}
-          rx="4"
-          fill="#d2cbbd"
-          stroke={isSelected ? colAmber : '#2c3136'}
-          strokeWidth={isSelected ? 2.6 : 1.4}
+          x={bodyX}
+          y={tubeY}
+          width={bodyW}
+          height={tubeH}
+          rx="3"
+          fill="url(#fcCeramicTube)"
+          stroke="#25282c"
+          strokeWidth="1.1"
         />
-        {/* Left & right brass endcaps */}
+
+        {/* Subtle glossy cylinder highlight strip along top curve */}
+        <rect
+          x={bodyX + 2}
+          y={tubeY + 3.5}
+          width={bodyW - 4}
+          height="3.2"
+          rx="1.5"
+          fill="#ffffff"
+          fillOpacity="0.34"
+        />
+
+        {/* Turned brass/copper left ferrule cap */}
         <rect
           x={x}
           y={y + 2}
           width={capW}
           height={h - 4}
-          rx="3"
-          fill={colCopper}
-          stroke="#191d21"
+          rx="4"
+          fill="url(#fcBrassCap)"
+          stroke="#191612"
           strokeWidth="1.2"
         />
+        {/* Turned brass/copper right ferrule cap */}
         <rect
           x={x + w - capW}
           y={y + 2}
           width={capW}
           height={h - 4}
-          rx="3"
-          fill={colCopper}
-          stroke="#191d21"
+          rx="4"
+          fill="url(#fcBrassCap)"
+          stroke="#191612"
           strokeWidth="1.2"
         />
-        {/* Geometric resistance bands (color-independent) */}
+
+        {/* Specular highlight lines + crimped ferrule collar grooves */}
+        <line
+          x1={x + 3}
+          y1={y + 6.5}
+          x2={x + capW - 3}
+          y2={y + 6.5}
+          stroke="#f5e6c4"
+          strokeOpacity="0.55"
+          strokeWidth="1.6"
+        />
+        <line
+          x1={x + w - capW + 3}
+          y1={y + 6.5}
+          x2={x + w - 3}
+          y2={y + 6.5}
+          stroke="#f5e6c4"
+          strokeOpacity="0.55"
+          strokeWidth="1.6"
+        />
+        <line
+          x1={x + capW - 3}
+          y1={y + 3}
+          x2={x + capW - 3}
+          y2={y + h - 3}
+          stroke="#2a2115"
+          strokeWidth="1.4"
+        />
+        <line
+          x1={x + w - capW + 3}
+          y1={y + 3}
+          x2={x + w - capW + 3}
+          y2={y + h - 3}
+          stroke="#2a2115"
+          strokeWidth="1.4"
+        />
+
+        {/* Etched geometric resistance bands (color-independent for red/cyan glasses) */}
         {Array.from({ length: cart.bands }).map((_, bi) => (
           <rect
             key={bi}
-            x={x + capW + 6 + bi * 5}
-            y={y + 6}
-            width="2.6"
-            height={h - 12}
-            fill="#2b3036"
-            fillOpacity="0.6"
+            x={bodyX + 6 + bi * 5}
+            y={tubeY + 1}
+            width="2.5"
+            height={tubeH - 2}
+            fill="#24272b"
+            fillOpacity="0.62"
           />
         ))}
-        {/* Stamped Ohms value */}
+
+        {/* Stamped ceramic ink Ohm rating */}
         <text
           x={x + w * 0.56}
-          y={y + h / 2 + 5.5}
+          y={y + h / 2 + 5}
           textAnchor="middle"
-          fill="#15181b"
-          fontSize="15"
+          fill="#14171a"
+          fontSize="14.5"
           fontFamily="var(--font-mono)"
           fontWeight="700"
         >
@@ -275,11 +372,31 @@ export function FuseConsoleView({
     );
   };
 
+  /** Bolted brass screw terminal lug mounted onto the bakelite fuse plate */
+  const renderTerminalBolt = (cx: number, cy: number) => (
+    <g key={`${cx}-${cy}`}>
+      <circle cx={cx} cy={cy} r="5.2" fill="url(#fcBrassCap)" stroke="#14120f" strokeWidth="1.2" />
+      <line x1={cx - 3} y1={cy - 1.5} x2={cx + 3} y2={cy + 1.5} stroke="#1a1610" strokeWidth="1.2" />
+    </g>
+  );
+
   const activeCart = draggingId ? config.tray.find((c) => c.id === draggingId) : null;
-  const targetMarkerDeg = ampsToDeg(config.targetCurrent);
-  const targetRad = ((targetMarkerDeg - 90) * Math.PI) / 180;
-  const markerX = AMMETER_PIVOT.x + Math.cos(targetRad) * 90;
-  const markerY = AMMETER_PIVOT.y + Math.sin(targetRad) * 90;
+
+  // Ammeter Target Arc Band (±1.05 A bold curved target sector over the photographed scale ticks + rim pointer)
+  const targetA = config.targetCurrent;
+  const bandStartDeg = ampsToDeg(Math.max(0.1, targetA - 1.05));
+  const bandEndDeg = ampsToDeg(Math.min(11.9, targetA + 1.05));
+  const targetDeg = ampsToDeg(targetA);
+  const targetBandPath = describeArc(AMMETER_PIVOT.x, AMMETER_PIVOT.y, 86, bandStartDeg, bandEndDeg);
+  const pointerTip = polarToCart(AMMETER_PIVOT.x, AMMETER_PIVOT.y, 92, targetDeg);
+  const pointerBaseL = polarToCart(AMMETER_PIVOT.x, AMMETER_PIVOT.y, 105, targetDeg - 5.2);
+  const pointerBaseR = polarToCart(AMMETER_PIVOT.x, AMMETER_PIVOT.y, 105, targetDeg + 5.2);
+
+  // Braided wire paths for Series vs Parallel between the photographed brass jaws
+  const seriesCablePath = 'M 244 358 H 264 M 426 358 H 458 V 410 H 542 V 358 H 574 M 736 358 H 766';
+  const parallelCablePath =
+    'M 244 358 H 264 M 244 358 V 416 H 550 V 358 H 574 M 426 358 H 458 V 398 H 756 V 358 H 736';
+  const activeCablePath = mode === 'series' ? seriesCablePath : parallelCablePath;
 
   return (
     <svg
@@ -288,19 +405,93 @@ export function FuseConsoleView({
       className="machine-svg-overlay"
       aria-label="High-Load Fuse Console Interactive Controls"
     >
-      {/* 1. Analog Ammeter Scale Labels, Target Triangle & Spring Needle */}
+      <defs>
+        <filter id="fcDropShadow" x="-18%" y="-25%" width="136%" height="175%">
+          <feDropShadow dx="0" dy="5" stdDeviation="3.5" floodColor="#040507" floodOpacity="0.78" />
+        </filter>
+        <filter id="fcCableShadow" x="-10%" y="-25%" width="120%" height="165%">
+          <feDropShadow dx="0" dy="3" stdDeviation="2" floodColor="#030406" floodOpacity="0.85" />
+        </filter>
+
+        {/* Cylindrical porcelain ceramic tube shading */}
+        <linearGradient id="fcCeramicTube" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#cfc8ba" />
+          <stop offset="20%" stopColor="#ede7da" />
+          <stop offset="55%" stopColor="#cbc2b2" />
+          <stop offset="86%" stopColor="#8d8578" />
+          <stop offset="100%" stopColor="#5e584f" />
+        </linearGradient>
+
+        {/* Turned brass/copper end-cap ferrule shading */}
+        <linearGradient id="fcBrassCap" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#9f814e" />
+          <stop offset="22%" stopColor="#e0c286" />
+          <stop offset="52%" stopColor={colCopper} />
+          <stop offset="84%" stopColor="#5c4424" />
+          <stop offset="100%" stopColor="#382814" />
+        </linearGradient>
+
+        {/* Braided insulated cable jacket */}
+        <linearGradient id="fcCableJacket" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#464d54" />
+          <stop offset="50%" stopColor="#262b30" />
+          <stop offset="100%" stopColor="#121518" />
+        </linearGradient>
+      </defs>
+
+      {/* 1. Analog Ammeter Scale: Bold Target Arc Band, Rim Marker & Tapered Needle */}
       <g pointerEvents="none">
+        {/* Bold high-contrast TARGET ZONE band painted directly onto the curved meter tick arc */}
+        <path
+          d={targetBandPath}
+          fill="none"
+          stroke="#15191c"
+          strokeWidth="15"
+          strokeLinecap="butt"
+          strokeOpacity="0.88"
+        />
+        <path
+          d={targetBandPath}
+          fill="none"
+          stroke={solved ? colPhosphor : colAmber}
+          strokeWidth="10.5"
+          strokeLinecap="butt"
+          strokeOpacity="0.96"
+        />
+        {/* Precision center target tick bisecting the arc band */}
+        {(() => {
+          const inner = polarToCart(AMMETER_PIVOT.x, AMMETER_PIVOT.y, 76, targetDeg);
+          const outer = polarToCart(AMMETER_PIVOT.x, AMMETER_PIVOT.y, 94, targetDeg);
+          return (
+            <line
+              x1={inner.x}
+              y1={inner.y}
+              x2={outer.x}
+              y2={outer.y}
+              stroke="#111417"
+              strokeWidth="2.4"
+            />
+          );
+        })()}
+
+        {/* Prominent triangular target pointer on outer dial rim */}
+        <polygon
+          points={`${pointerTip.x.toFixed(1)},${pointerTip.y.toFixed(1)} ${pointerBaseL.x.toFixed(1)},${pointerBaseL.y.toFixed(1)} ${pointerBaseR.x.toFixed(1)},${pointerBaseR.y.toFixed(1)}`}
+          fill={solved ? colPhosphor : colAmber}
+          stroke="#121518"
+          strokeWidth="1.6"
+        />
+
+        {/* Crisp dial numeric ticks (0, 3, 6, 9, 12 A) inside the scale arc */}
         {[0, 3, 6, 9, 12].map((val) => {
-          const rad = ((ampsToDeg(val) - 90) * Math.PI) / 180;
-          const lx = AMMETER_PIVOT.x + Math.cos(rad) * 70;
-          const ly = AMMETER_PIVOT.y + Math.sin(rad) * 70;
+          const pos = polarToCart(AMMETER_PIVOT.x, AMMETER_PIVOT.y, 66, ampsToDeg(val));
           return (
             <text
               key={val}
-              x={lx}
-              y={ly + 3}
+              x={pos.x}
+              y={pos.y + 3.5}
               textAnchor="middle"
-              fill="#1f2326"
+              fill="#191d20"
               fontSize="10"
               fontFamily="var(--font-mono)"
               fontWeight="700"
@@ -309,22 +500,32 @@ export function FuseConsoleView({
             </text>
           );
         })}
+
+        {/* Centered stamped TARGET badge cleanly framed in the upper-middle white dial */}
+        <rect
+          x={AMMETER_PIVOT.x - 38}
+          y={AMMETER_PIVOT.y - 47}
+          width="76"
+          height="17"
+          rx="2.5"
+          fill="#14181c"
+          fillOpacity="0.94"
+          stroke={solved ? colPhosphor : colAmber}
+          strokeWidth="1.3"
+        />
         <text
           x={AMMETER_PIVOT.x}
-          y={AMMETER_PIVOT.y - 34}
+          y={AMMETER_PIVOT.y - 35.3}
           textAnchor="middle"
-          fill="#30353a"
-          fontSize="9.5"
+          fill={solved ? colPhosphor : colAmber}
+          fontSize="9.2"
           fontFamily="var(--font-mono)"
           fontWeight="700"
         >
-          AMPS
+          GOAL {targetA.toFixed(1)}A
         </text>
 
-        {/* Subtle mechanical target notch on outer dial rim */}
-        <circle cx={markerX} cy={markerY} r="4.2" fill="#181c20" stroke={colAmber} strokeWidth="1.5" />
-
-        {/* Physics-damped analog needle */}
+        {/* Physics-damped tapered steel analog needle */}
         <g
           className="ammeter-needle-pivot"
           style={{
@@ -332,16 +533,26 @@ export function FuseConsoleView({
             transform: `rotate(${ampsToDeg(needleAmps).toFixed(1)}deg)`,
           }}
         >
-          <line
-            x1={AMMETER_PIVOT.x}
-            y1={AMMETER_PIVOT.y + 8}
-            x2={AMMETER_PIVOT.x}
-            y2={AMMETER_PIVOT.y - 84}
-            stroke="#16191c"
-            strokeWidth="3.2"
-            strokeLinecap="round"
+          {/* Soft drop shadow on white dial face */}
+          <polygon
+            points={`${AMMETER_PIVOT.x - 2.5},${AMMETER_PIVOT.y + 10} ${AMMETER_PIVOT.x + 2.5},${AMMETER_PIVOT.y + 10} ${AMMETER_PIVOT.x + 0.8},${AMMETER_PIVOT.y - 84} ${AMMETER_PIVOT.x - 0.8},${AMMETER_PIVOT.y - 84}`}
+            fill="#000000"
+            fillOpacity="0.22"
+            transform="translate(2, 2)"
           />
-          <circle cx={AMMETER_PIVOT.x} cy={AMMETER_PIVOT.y} r="7" fill="#1b1f23" stroke={colSteel} strokeWidth="1.4" />
+          <polygon
+            points={`${AMMETER_PIVOT.x - 2.6},${AMMETER_PIVOT.y + 10} ${AMMETER_PIVOT.x + 2.6},${AMMETER_PIVOT.y + 10} ${AMMETER_PIVOT.x + 0.8},${AMMETER_PIVOT.y - 85} ${AMMETER_PIVOT.x - 0.8},${AMMETER_PIVOT.y - 85}`}
+            fill="#14181c"
+          />
+          <circle
+            cx={AMMETER_PIVOT.x}
+            cy={AMMETER_PIVOT.y}
+            r="7.5"
+            fill="#1b1f23"
+            stroke="#7d868f"
+            strokeWidth="1.5"
+          />
+          <circle cx={AMMETER_PIVOT.x} cy={AMMETER_PIVOT.y} r="2.5" fill={colCopper} />
         </g>
       </g>
 
@@ -354,7 +565,7 @@ export function FuseConsoleView({
           height="142"
           rx="6"
           fill={powered ? '#0d1512' : '#0a0c0e'}
-          fillOpacity={powered ? 0.86 : 0.92}
+          fillOpacity={powered ? 0.88 : 0.92}
           stroke={powered ? colPhosphor : colSteel}
           strokeOpacity={powered ? 0.45 : 0.25}
           strokeWidth="1.4"
@@ -395,7 +606,7 @@ export function FuseConsoleView({
               onClick={() => {
                 if (solved) return;
                 audioEngine.unlock();
-                audioEngine.play('click_metal');
+                audioEngine.play('switch_heavy');
                 onSetMode('series');
               }}
             >
@@ -433,7 +644,7 @@ export function FuseConsoleView({
               onClick={() => {
                 if (solved) return;
                 audioEngine.unlock();
-                audioEngine.play('click_metal');
+                audioEngine.play('switch_heavy');
                 onSetMode('parallel');
               }}
             >
@@ -534,25 +745,69 @@ export function FuseConsoleView({
         )}
       </g>
 
-      {/* 3. Dynamic Copper Wiring Trace Highlight (Series vs Parallel) */}
-      <g pointerEvents="none" opacity={powered ? 0.85 : 0.18}>
-        {mode === 'series' ? (
-          <path
-            d="M 244 358 H 264 M 426 358 H 458 V 408 H 542 V 358 H 574 M 736 358 H 766"
-            fill="none"
-            stroke={blownFlash ? colAlert : colPhosphor}
-            strokeWidth="2.8"
-            strokeDasharray={solved ? undefined : '6 4'}
-          />
-        ) : (
-          <path
-            d="M 244 358 H 264 M 244 358 V 414 H 550 V 358 H 574 M 426 358 H 458 V 400 H 756 V 358 H 736"
-            fill="none"
-            stroke={blownFlash ? colAlert : colAmber}
-            strokeWidth="2.8"
-            strokeDasharray={solved ? undefined : '6 4'}
-          />
-        )}
+      {/* 3. Realistic Braided Insulated Jumper Cables & Bolted Brass Terminal Lugs */}
+      <g pointerEvents="none" filter="url(#fcCableShadow)" opacity={powered ? 0.95 : 0.45}>
+        {/* Thick rubber/fabric outer cable sheath */}
+        <path
+          d={activeCablePath}
+          fill="none"
+          stroke="#111418"
+          strokeWidth="8.5"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        {/* Braided insulated cable core */}
+        <path
+          d={activeCablePath}
+          fill="none"
+          stroke="url(#fcCableJacket)"
+          strokeWidth="5.5"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+        {/* Woven metallic copper/phosphor tracer braid (color-independent texture) */}
+        <path
+          d={activeCablePath}
+          fill="none"
+          stroke={blownFlash ? colAlert : mode === 'series' ? colPhosphor : colAmber}
+          strokeOpacity={powered ? 0.78 : 0.25}
+          strokeWidth="2.1"
+          strokeDasharray="3 3"
+          strokeLinejoin="round"
+        />
+
+        {/* Bolted brass terminal lugs anchoring cable ends onto the bakelite board */}
+        {renderTerminalBolt(244, 358)}
+        {renderTerminalBolt(458, 358)}
+        {renderTerminalBolt(550, 358)}
+        {renderTerminalBolt(760, 358)}
+
+        {/* Physical riveted mode jumper plate centered between slots */}
+        <rect
+          x="456"
+          y="300"
+          width="88"
+          height="20"
+          rx="2"
+          fill="#15191d"
+          fillOpacity="0.92"
+          stroke={powered ? (mode === 'series' ? colPhosphor : colAmber) : '#555d65'}
+          strokeWidth="1.2"
+        />
+        <circle cx="462" cy="310" r="1.6" fill="#707880" />
+        <circle cx="538" cy="310" r="1.6" fill="#707880" />
+        <text
+          x="500"
+          y="313.5"
+          textAnchor="middle"
+          fill={powered ? colBone : colSteel}
+          fontSize="8.8"
+          fontFamily="var(--font-mono)"
+          fontWeight="700"
+          letterSpacing="0.08em"
+        >
+          {mode === 'series' ? 'SERIES LINK' : 'PARALLEL BUS'}
+        </text>
       </g>
 
       {/* 4. Two Horizontal Brass Fuse Clip Slots */}
@@ -581,22 +836,22 @@ export function FuseConsoleView({
               height={sr.h}
               rx="6"
               fill={canDropHere ? colAmber : 'transparent'}
-              fillOpacity={canDropHere ? 0.12 : 0}
-              stroke={canDropHere ? colAmber : colSteel}
-              strokeOpacity={canDropHere ? 0.85 : 0.3}
-              strokeWidth={canDropHere ? 2 : 1.2}
+              fillOpacity={canDropHere ? 0.14 : 0}
+              stroke={canDropHere ? colAmber : '#7d868f'}
+              strokeOpacity={canDropHere ? 0.88 : placedCart ? 0 : 0.35}
+              strokeWidth={canDropHere ? 2 : 1.1}
               strokeDasharray={placedCart ? undefined : '5 4'}
             />
             {placedCart ? (
-              renderCartridgeGraphic(placedCart, sr.x + 16, sr.y + 8, sr.w - 32, sr.h - 16, false)
+              renderCylindricalFuse(placedCart, sr.x + 14, sr.y + 7, sr.w - 28, sr.h - 14, false)
             ) : (
               <text
                 x={sr.x + sr.w / 2}
                 y={sr.y + sr.h / 2 + 4}
                 textAnchor="middle"
                 fill={colBone}
-                fillOpacity="0.65"
-                fontSize="11"
+                fillOpacity="0.62"
+                fontSize="10.5"
                 fontFamily="var(--font-mono)"
                 fontWeight="600"
               >
@@ -611,7 +866,7 @@ export function FuseConsoleView({
                 height={sr.h - 8}
                 rx="6"
                 fill={colAlert}
-                fillOpacity="0.42"
+                fillOpacity="0.45"
                 pointerEvents="none"
               />
             )}
@@ -619,7 +874,7 @@ export function FuseConsoleView({
         );
       })}
 
-      {/* 5. Lower Steel Tray with 5 Ceramic & Brass Cartridges */}
+      {/* 5. Lower Steel Tray with 5 Cylindrical Ceramic & Brass Cartridges */}
       {config.tray.map((cart, idx) => {
         const installed = slots[0] === cart.id || slots[1] === cart.id;
         const isDragging = draggingId === cart.id;
@@ -630,21 +885,20 @@ export function FuseConsoleView({
         const y = 468;
 
         if (installed) {
-          // Subtle ghost outline showing slot where cartridge came from
           return (
-            <rect
-              key={cart.id}
-              x={x}
-              y={y}
-              width={cardW}
-              height={cardH}
-              rx="5"
-              fill="none"
-              stroke={colSteel}
-              strokeOpacity="0.24"
-              strokeDasharray="4 4"
-              pointerEvents="none"
-            />
+            <g key={cart.id} pointerEvents="none" opacity="0.42">
+              <ellipse cx={x + cardW / 2} cy={y + cardH - 4} rx="52" ry="4" fill="#06080a" />
+              <text
+                x={x + cardW / 2}
+                y={y + cardH / 2 + 3}
+                textAnchor="middle"
+                fill={colSteel}
+                fontSize="9"
+                fontFamily="var(--font-mono)"
+              >
+                [{cart.ohms} Ω IN SLOT]
+              </text>
+            </g>
           );
         }
 
@@ -657,7 +911,7 @@ export function FuseConsoleView({
             data-fuse-cartridge={cart.id}
             data-fuse-ohms={cart.ohms}
             className="svg-interactive-control"
-            opacity={isDragging ? 0.35 : powered ? 1 : 0.55}
+            opacity={isDragging ? 0.3 : powered ? 1 : 0.55}
             onPointerDown={(e) => handleCartridgePointerDown(e, cart)}
             onPointerMove={handleCartridgePointerMove}
             onPointerUp={(e) => handleCartridgePointerUp(e, cart)}
@@ -669,15 +923,24 @@ export function FuseConsoleView({
               }
             }}
           >
-            {renderCartridgeGraphic(cart, x, y, cardW, cardH, isSelected)}
+            {/* Contact shadow on the brushed steel lower shelf */}
+            <ellipse
+              cx={x + cardW / 2}
+              cy={y + cardH + 1}
+              rx={cardW * 0.46}
+              ry="4.5"
+              fill="#050608"
+              fillOpacity="0.7"
+            />
+            {renderCylindricalFuse(cart, x, y, cardW, cardH, isSelected)}
           </g>
         );
       })}
 
-      {/* Floating drag ghost */}
+      {/* Floating cylindrical drag ghost */}
       {activeCart && dragPos && (
-        <g pointerEvents="none" opacity="0.94">
-          {renderCartridgeGraphic(activeCart, dragPos.x - 68, dragPos.y - 20, 136, 40, true)}
+        <g pointerEvents="none" opacity="0.95">
+          {renderCylindricalFuse(activeCart, dragPos.x - 68, dragPos.y - 20, 136, 40, true)}
         </g>
       )}
     </svg>

@@ -6,6 +6,7 @@ import { WebGL2AnaglyphCanvas } from '../engine/renderer/WebGL2AnaglyphCanvas';
 import { preloadSceneTexturePair } from '../engine/renderer/proceduralScenes';
 import { DIEGETIC_PALETTE, toDuboisOverlayColor } from '../engine/renderer/duboisColor';
 import { SilverGlintHotspots } from '../engine/navigation/SilverGlintHotspots';
+import { RoomCounterweightPickups } from '../engine/navigation/RoomCounterweightPickups';
 import { IdleDirectionalArrows } from '../engine/navigation/IdleDirectionalArrows';
 import { FieldNotesDrawer } from '../engine/clues/FieldNotesDrawer';
 import { WindowStalkOverlay } from '../engine/threat/WindowStalkOverlay';
@@ -15,8 +16,9 @@ import { audioEngine } from '../engine/audio/OfflineAudioEngine';
 import { TopDiegeticBar } from './TopDiegeticBar';
 import { MachineCloseupView } from './MachineCloseupView';
 import { EndingEscapeOverlay } from './EndingEscapeOverlay';
-import { LockdownTimeoutOverlay } from './LockdownTimeoutOverlay';
+import { DefeatSequenceOverlay } from './DefeatSequenceOverlay';
 import { useFullscreen } from './useFullscreen';
+import type { RemovableWeightSpec } from '../cases/physics-blackout/rngGenerator';
 
 const IDLE_DELAY_MS = 3500;
 const TRANSITION_HALF_MS = 175;
@@ -36,6 +38,7 @@ export function ExploreStage() {
     roomInitialPan,
     activeCloseupId,
     collectedClueIds,
+    collectedWeightIds,
     fieldNotesOpen,
     activeNoteId,
     readableNotesMode,
@@ -49,19 +52,18 @@ export function ExploreStage() {
     threatPhase,
     stalkRoomId,
     escaped,
-    timedOut,
+    defeatCause,
     tickSecond,
     enterRoom,
     openCloseup,
     closeCloseup,
     collectClue,
+    collectWeight,
     openFieldNotes,
     closeFieldNotes,
     selectNote,
     toggleReadableNotesMode,
-    setThreatPhase,
     setStalkRoomId,
-    completeCheckpointRecovery,
     setRemainingSec,
     markPuzzleSolved,
     getCooldownRemainingSec,
@@ -102,11 +104,36 @@ export function ExploreStage() {
     flickerOverride,
     warningShake,
     threatStripMessage,
+    passDirection,
     qaTriggerStalk,
     qaTriggerFlashlightWarning,
+    qaTriggerCaught,
   } = useThreatDirector(activeCase, showBriefMessage);
 
-  // 10:00 countdown clock tick (pauses on PortraitGuard, Escaped, Timeout)
+  // Start subtle subterranean room tone strictly during active exploration; silence immediately on Escape/Defeat/Lobby
+  useEffect(() => {
+    if (escaped || defeatCause !== null) {
+      audioEngine.stopAmbient();
+      audioEngine.stopThreatCues();
+      return;
+    }
+    audioEngine.stopIntroMusic(0.1);
+    audioEngine.startAmbient();
+    return () => {
+      audioEngine.stopAmbient();
+      audioEngine.stopThreatCues();
+    };
+  }, [escaped, defeatCause]);
+
+  // Silent background preload of ALL 3 machine close-ups (RGB + depth) as soon as the run starts in room1_airlock
+  // Prevents any brief black flash behind SVG controls when inspecting a machine for the first time
+  useEffect(() => {
+    for (const cu of activeCase.closeups) {
+      preloadSceneTexturePair(cu.scene.rgb, cu.scene.depth);
+    }
+  }, [activeCase]);
+
+  // 10:00 countdown clock tick (pauses on PortraitGuard, Escaped, Defeat)
   useEffect(() => {
     const id = window.setInterval(() => tickSecond(), 1000);
     return () => window.clearInterval(id);
@@ -128,7 +155,7 @@ export function ExploreStage() {
       fieldNotesOpen ||
       transitioning ||
       escaped ||
-      timedOut ||
+      defeatCause !== null ||
       threatPhase !== 'calm'
     ) {
       setIsIdle(false);
@@ -144,7 +171,7 @@ export function ExploreStage() {
         window.clearTimeout(idleTimerRef.current);
       }
     };
-  }, [currentRoomId, activeCloseup, fieldNotesOpen, transitioning, escaped, timedOut, threatPhase, markActive]);
+  }, [currentRoomId, activeCloseup, fieldNotesOpen, transitioning, escaped, defeatCause, threatPhase, markActive]);
 
   useEffect(() => {
     return () => {
@@ -153,7 +180,7 @@ export function ExploreStage() {
     };
   }, []);
 
-  // Preload adjacent rooms, current room's closeups, and ending scene once Fuse Console is solved
+  // Preload adjacent rooms and ending scene once Fuse Console is solved
   useEffect(() => {
     if (!currentRoom) return;
     const neighborIds = [currentRoom.exits.left, currentRoom.exits.right].filter(
@@ -165,10 +192,6 @@ export function ExploreStage() {
         preloadSceneTexturePair(neighbor.scene.rgb, neighbor.scene.depth);
       }
     }
-    const roomCloseups = activeCase.closeups.filter((c) => c.roomId === currentRoom.id);
-    for (const cu of roomCloseups) {
-      preloadSceneTexturePair(cu.scene.rgb, cu.scene.depth);
-    }
     if (solvedPuzzles.fuse_console && activeCase.endingScene) {
       preloadSceneTexturePair(activeCase.endingScene.rgb, activeCase.endingScene.depth);
     }
@@ -177,7 +200,7 @@ export function ExploreStage() {
   const transitionToRoom = useCallback(
     (targetRoomId: string, arrivalPan?: number) => {
       if (transitioning || targetRoomId === currentRoomId) return;
-      if (threatPhase === 'passing' || threatPhase === 'jumpscare' || threatPhase === 'recovering') {
+      if (threatPhase === 'passing') {
         return;
       }
       audioEngine.unlock();
@@ -203,7 +226,7 @@ export function ExploreStage() {
 
   const handleHotspotActivate = useCallback(
     (hs: RoomHotspot) => {
-      if (threatPhase === 'passing' || threatPhase === 'jumpscare' || threatPhase === 'recovering') {
+      if (threatPhase === 'passing') {
         return;
       }
       markActive();
@@ -227,6 +250,20 @@ export function ExploreStage() {
       }
     },
     [threatPhase, markActive, transitionToRoom, openCloseup, collectClue, showBriefMessage]
+  );
+
+  const handleCollectWeight = useCallback(
+    (weight: RemovableWeightSpec) => {
+      if (threatPhase === 'passing') {
+        return;
+      }
+      markActive();
+      audioEngine.unlock();
+      audioEngine.play('weight_clink');
+      collectWeight(weight.id);
+      showBriefMessage(`Collected counterweight: ${weight.displayLabel}`);
+    },
+    [threatPhase, markActive, collectWeight, showBriefMessage]
   );
 
   const handleNudgeLeft = useCallback(() => {
@@ -268,14 +305,6 @@ export function ExploreStage() {
     setLightSceneUv({ u, v });
   }, []);
 
-  const handleJumpscareDone = useCallback(() => {
-    setThreatPhase('recovering');
-  }, [setThreatPhase]);
-
-  const handleRecoveryDone = useCallback(() => {
-    completeCheckpointRecovery();
-  }, [completeCheckpointRecovery]);
-
   if (!currentRoom) return null;
 
   // Fullscreen Escape Finale overrides active gameplay cleanly
@@ -283,9 +312,9 @@ export function ExploreStage() {
     return <EndingEscapeOverlay activeCase={activeCase} />;
   }
 
-  // Fullscreen 00:00 Lockdown Timeout overrides any active room, close-up, or notes
-  if (timedOut) {
-    return <LockdownTimeoutOverlay activeCase={activeCase} />;
+  // Unified Defeat / Death sequence (00:00 timeout or entity catch) overrides any active view
+  if (defeatCause !== null) {
+    return <DefeatSequenceOverlay activeCase={activeCase} cause={defeatCause} />;
   }
 
   const lampColor = toDuboisOverlayColor(DIEGETIC_PALETTE.amberMuted, anaglyphEnabled);
@@ -375,6 +404,19 @@ export function ExploreStage() {
               </div>
             )}
 
+            <RoomCounterweightPickups
+              weights={physicsRun.counterweight.trayWeights}
+              currentRoomId={currentRoom.id}
+              collectedWeightIds={collectedWeightIds}
+              lightSceneU={lightSceneUv.u}
+              lightSceneV={lightSceneUv.v}
+              flashlightOn={flashlightOn}
+              anaglyphEnabled={anaglyphEnabled}
+              debugCoords={debugCoords}
+              wasDragRef={wasDragRef}
+              onCollect={handleCollectWeight}
+            />
+
             <SilverGlintHotspots
               hotspots={currentRoom.hotspots}
               difficulty={difficulty}
@@ -429,16 +471,12 @@ export function ExploreStage() {
         onClose={closeFieldNotes}
       />
 
-      {/* Active Horror Mode Threat Overlays (Passing Shadow, 2-Frame 3D Jumpscare, Checkpoint Recovery) */}
+      {/* Active Horror Mode Passing Shadow Overlay (Jumpscare & Game Over handled in DefeatSequenceOverlay) */}
       {intensity === 'horror' && (
         <ThreatOverlays
           activeCase={activeCase}
           threatPhase={threatPhase}
-          difficulty={difficulty}
-          anaglyphEnabled={anaglyphEnabled}
-          stereoScale={stereoScale}
-          onJumpscareDone={handleJumpscareDone}
-          onRecoveryDone={handleRecoveryDone}
+          passDirection={passDirection}
         />
       )}
 
@@ -451,6 +489,9 @@ export function ExploreStage() {
           </button>
           <button type="button" data-qa-btn="warn" onClick={qaTriggerFlashlightWarning}>
             WARN
+          </button>
+          <button type="button" data-qa-btn="caught" onClick={qaTriggerCaught}>
+            CAUGHT
           </button>
           <button
             type="button"

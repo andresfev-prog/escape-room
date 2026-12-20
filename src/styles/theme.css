@@ -225,7 +225,143 @@ input:focus-visible {
 }
 
 .silver-glint.glint-clue {
-  --base-op: calc(0.24 + var(--glint-boost, 0) * 0.56);
+  width: 26px;
+  height: 26px;
+  --base-op: calc(0.3 + var(--glint-boost, 0) * 0.68);
+}
+
+.silver-glint.glint-clue .glint-core {
+  inset: 7px;
+  box-shadow: 0 0 11px rgba(240, 244, 248, 0.72);
+}
+
+.silver-glint.glint-clue .glint-flare-h {
+  width: 26px;
+  height: 1.8px;
+}
+
+.silver-glint.glint-clue .glint-flare-v {
+  width: 1.8px;
+  height: 26px;
+}
+
+/* ==================== Physical Collectible Cast-Iron Room Weights ==================== */
+.room-weight-pickup {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  min-width: 48px;
+  min-height: 48px;
+  min-block-size: 48px;
+  min-inline-size: 48px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  z-index: 7;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms ease;
+}
+
+.room-weight-pickup:hover .room-weight-svg {
+  transform: translateY(-1.5px);
+}
+
+.room-weight-pickup:focus-visible {
+  outline: 1.5px dashed rgba(216, 200, 158, 0.85);
+  outline-offset: 2px;
+}
+
+.room-weight-pickup.is-debug {
+  border: 1.5px dashed rgba(216, 200, 158, 0.9);
+  background: rgba(216, 200, 158, 0.12);
+}
+
+/* Visual cast-iron silhouette scaled down ~48% for physical realism inside the generous 48x48+ hit area */
+.room-weight-svg {
+  display: block;
+  width: 52%;
+  height: 52%;
+  filter: brightness(var(--weight-brightness, 0.52)) drop-shadow(0 4px 6px rgba(0, 0, 0, 0.88));
+  transition: filter 160ms ease, transform 140ms ease;
+  pointer-events: none;
+}
+
+.weight-warm-glint {
+  position: absolute;
+  left: 50%;
+  top: 66%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  --w-op: calc(0.32 + var(--glint-boost, 0) * 0.68);
+  opacity: var(--w-op);
+  animation: weightWarmGlint var(--glint-duration, 3.6s) ease-in-out var(--glint-delay, 0s) infinite;
+}
+
+.weight-glint-core {
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--glint-bone, #e2ddd2) 0%,
+    var(--glint-amber, #d8c89e) 50%,
+    rgba(216, 200, 158, 0) 100%
+  );
+  box-shadow: 0 0 12px rgba(216, 200, 158, 0.75);
+}
+
+.weight-glint-flare-h,
+.weight-glint-flare-v {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  background: linear-gradient(
+    90deg,
+    rgba(216, 200, 158, 0) 0%,
+    var(--glint-bone, #ece8df) 50%,
+    rgba(216, 200, 158, 0) 100%
+  );
+}
+
+.weight-glint-flare-h {
+  width: 28px;
+  height: 2px;
+}
+
+.weight-glint-flare-v {
+  width: 2px;
+  height: 28px;
+  background: linear-gradient(
+    180deg,
+    rgba(216, 200, 158, 0) 0%,
+    var(--glint-bone, #ece8df) 50%,
+    rgba(216, 200, 158, 0) 100%
+  );
+}
+
+@keyframes weightWarmGlint {
+  0%,
+  64%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.68);
+    opacity: calc(var(--w-op) * 0.4);
+  }
+  80% {
+    transform: translate(-50%, -50%) scale(1.22);
+    opacity: min(1, calc(var(--w-op) * 1.45 + 0.16));
+  }
+  90% {
+    transform: translate(-50%, -50%) scale(0.88);
+    opacity: calc(var(--w-op) * 0.72);
+  }
 }
 
 .glint-core {
@@ -936,6 +1072,33 @@ dialog.setup-modal-dialog[open] {
   font-size: 0.88rem;
 }
 
+.hud-weights-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: var(--target-size);
+  padding: 0.26rem 0.54rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--amber-muted);
+  background: rgba(16, 19, 23, 0.84);
+  border: 1px solid rgba(216, 200, 158, 0.44);
+  white-space: nowrap;
+}
+
+.hud-weights-chip.is-complete {
+  color: var(--phosphor-soft);
+  border-color: rgba(183, 206, 190, 0.52);
+}
+
+.hud-weights-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
 .closeup-title-chip {
   display: flex;
   flex-direction: column;
@@ -966,10 +1129,36 @@ dialog.setup-modal-dialog[open] {
   width: 100%;
   height: 100%;
   pointer-events: auto;
+  transition: filter 260ms ease, opacity 260ms ease;
 }
 
 .closeup-mount-layer.is-debug {
   border: 2px dashed var(--mount-accent, #d8c89e);
+}
+
+.closeup-mount-layer.is-darkened {
+  filter: brightness(0.14) saturate(0.45);
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+/* Deep blackout veil over machine close-up when player kills flashlight during a threat (below passing shadow z-index 16 & HUD z-index 20) */
+.closeup-blackout-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  background: radial-gradient(circle at 50% 50%, rgba(4, 6, 8, 0.72) 0%, rgba(2, 3, 5, 0.94) 100%);
+  pointer-events: none;
+  animation: blackoutFadeIn 220ms ease-out;
+}
+
+@keyframes blackoutFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .machine-svg-overlay {
@@ -989,12 +1178,53 @@ dialog.setup-modal-dialog[open] {
   filter: drop-shadow(0 0 6px rgba(226, 221, 210, 0.9));
 }
 
+.cw-release-ready {
+  animation: cwReleasePulse 1.15s ease-in-out infinite;
+}
+
+@keyframes cwReleasePulse {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 5px rgba(216, 200, 158, 0.52));
+    opacity: 0.94;
+  }
+  50% {
+    filter: drop-shadow(0 0 14px rgba(226, 221, 210, 0.95));
+    opacity: 1;
+  }
+}
+
 .ammeter-needle-pivot {
   transition: transform 340ms cubic-bezier(0.22, 1.38, 0.36, 1);
 }
 
 .counterweight-beam-group {
   transition: transform 360ms cubic-bezier(0.22, 1.24, 0.36, 1);
+}
+
+.cw-weight-swing {
+  animation: cwWeightPendulum 740ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+@keyframes cwWeightPendulum {
+  0% {
+    transform: rotate(0deg);
+  }
+  18% {
+    transform: rotate(7.5deg);
+  }
+  42% {
+    transform: rotate(-4.2deg);
+  }
+  68% {
+    transform: rotate(2deg);
+  }
+  86% {
+    transform: rotate(-0.8deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
 }
 
 .machine-svg-overlay.is-shaking {
@@ -1190,24 +1420,33 @@ dialog.setup-modal-dialog[open] {
 }
 
 .fn-tabs {
+  min-height: 0;
   border-right: 1px solid var(--border-subtle);
   padding: 0.5rem;
   display: flex;
   flex-direction: column;
   gap: 0.38rem;
   overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
   background: rgba(11, 13, 15, 0.58);
 }
 
 .fn-tab {
   width: 100%;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  height: auto;
+  min-block-size: 40px;
   text-align: left;
   padding: 0.48rem 0.6rem;
   background: rgba(20, 24, 29, 0.74);
   border: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 0.12rem;
+  gap: 0.14rem;
 }
 
 .fn-tab.is-selected {
@@ -1219,6 +1458,7 @@ dialog.setup-modal-dialog[open] {
 .fn-tab-code {
   font-family: var(--font-mono);
   font-size: 0.62rem;
+  line-height: 1.15;
   letter-spacing: 0.1em;
   color: var(--amber-muted);
 }
@@ -1226,12 +1466,14 @@ dialog.setup-modal-dialog[open] {
 .fn-tab-name {
   font-family: var(--font-display);
   font-size: 1rem;
+  line-height: 1.18;
   letter-spacing: 0.05em;
   color: var(--bone);
 }
 
 .fn-tab-room {
   font-size: 0.68rem;
+  line-height: 1.2;
   color: var(--steel-light);
 }
 
@@ -1314,7 +1556,7 @@ dialog.setup-modal-dialog[open] {
 }
 
 .ink-paper {
-  color: #1c1f22;
+  color: #111417;
 }
 
 .ink-blueprint {
@@ -1508,42 +1750,6 @@ dialog.setup-modal-dialog[open] {
   background: rgba(54, 61, 69, 0.92);
 }
 
-.intro-doorway-enemy {
-  position: absolute;
-  left: 45.7%;
-  top: 34.4%;
-  width: 6.5%;
-  height: 28.4%;
-  overflow: hidden;
-  transform-origin: 48.5% 44%;
-  pointer-events: none;
-  z-index: 4;
-  opacity: 0.48;
-  filter: brightness(0.52) contrast(1.14) blur(0.6px);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, transparent 100%);
-  mask-image: linear-gradient(180deg, #000 0%, #000 70%, transparent 100%);
-  animation: introEnemyBreathe 2.8s ease-in-out infinite;
-}
-
-.intro-doorway-enemy img {
-  display: block;
-  width: 145%;
-  height: 112%;
-  margin-left: -22%;
-  object-fit: cover;
-  object-position: top center;
-}
-
-@keyframes introEnemyBreathe {
-  0%,
-  100% {
-    opacity: 0.38;
-  }
-  50% {
-    opacity: 0.56;
-  }
-}
-
 .intro-caption-dock {
   position: fixed;
   left: 0;
@@ -1601,7 +1807,7 @@ dialog.setup-modal-dialog[open] {
   pointer-events: none;
 }
 
-/* ==================== ThreatDirector: Window Stalking, Warning, Passing, Jumpscare, Recovery ==================== */
+/* ==================== ThreatDirector: Human-Scale Window Stalking, Warning, Passing, Jumpscare, Recovery ==================== */
 .window-stalk-clip {
   position: absolute;
   overflow: hidden;
@@ -1610,28 +1816,62 @@ dialog.setup-modal-dialog[open] {
   border-radius: 2px;
 }
 
+/* Anchors the silhouetted figure at realistic human distance (~50% window height) behind frosted glass */
+.window-stalk-figure {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 52%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: 50% 85%;
+  transition:
+    transform 920ms cubic-bezier(0.35, 0.05, 0.55, 0.95),
+    opacity 880ms ease-in;
+  opacity: 1;
+}
+
 .window-stalk-img {
   display: block;
-  width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top center;
-  opacity: 0.42;
-  filter: blur(0.8px) brightness(0.68) contrast(1.08);
+  width: auto;
+  max-width: 78%;
+  object-fit: contain;
+  object-position: bottom center;
+  opacity: 0.44;
+  filter: blur(1.05px) brightness(0.56) contrast(1.08);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 78%, rgba(0, 0, 0, 0.35) 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 78%, rgba(0, 0, 0, 0.35) 100%);
   transition:
-    transform 560ms ease,
-    opacity 540ms ease,
-    filter 320ms ease;
+    opacity 450ms ease,
+    filter 420ms ease;
+  animation: windowStalkBreathe 3.2s ease-in-out infinite;
+}
+
+@keyframes windowStalkBreathe {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.015);
+  }
 }
 
 .window-stalk-clip.is-illuminated .window-stalk-img {
   opacity: 0.62;
-  filter: blur(0.35px) brightness(0.92) contrast(1.16);
+  filter: blur(0.65px) brightness(0.8) contrast(1.14);
 }
 
-.window-stalk-clip.is-vanishing .window-stalk-img {
+.window-stalk-clip.is-retreating .window-stalk-figure {
   opacity: 0;
-  filter: blur(2px) brightness(0.4);
+}
+
+.window-stalk-clip.is-retreating .window-stalk-img {
+  opacity: 0;
+  filter: blur(2.6px) brightness(0.28);
 }
 
 .hud-btn.is-urgent-action {
@@ -1680,7 +1920,7 @@ dialog.setup-modal-dialog[open] {
   position: fixed;
   inset: 0;
   z-index: 16;
-  background: rgba(4, 6, 8, 0.7);
+  background: rgba(4, 6, 8, 0.72);
   pointer-events: none;
   overflow: hidden;
   display: flex;
@@ -1688,31 +1928,15 @@ dialog.setup-modal-dialog[open] {
   justify-content: center;
 }
 
+/* Driven at 60 FPS by ThreatOverlays RAF: full viewport traversal + rhythmic heavy-step vertical bob */
 .threat-passing-shadow {
-  width: 118%;
-  height: 106%;
-  object-fit: cover;
+  height: 102%;
+  width: auto;
+  max-width: none;
+  object-fit: contain;
   opacity: 0;
-  filter: brightness(0.84) contrast(1.12);
-  animation: threatShadowSweep 2.9s cubic-bezier(0.32, 0.04, 0.28, 0.98) forwards;
-}
-
-@keyframes threatShadowSweep {
-  0% {
-    opacity: 0;
-    transform: translate3d(-18%, 0, 0) scale(1.04);
-  }
-  20% {
-    opacity: 0.78;
-  }
-  72% {
-    opacity: 0.84;
-    transform: translate3d(6%, 0, 0) scale(1.09);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(20%, 0, 0) scale(1.06);
-  }
+  will-change: transform, opacity;
+  filter: brightness(0.76) contrast(1.16);
 }
 
 .threat-jumpscare-overlay {
@@ -1739,64 +1963,59 @@ dialog.setup-modal-dialog[open] {
   pointer-events: none;
 }
 
-.checkpoint-recovery-overlay {
+.defeat-blackout-overlay {
   position: fixed;
   inset: 0;
-  z-index: 75;
-  background: rgba(6, 8, 10, 0.95);
-  backdrop-filter: blur(8px);
+  z-index: 76;
+  background: #020304;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.defeat-spark-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at 50% 44%,
+    rgba(226, 221, 210, 0.34) 0%,
+    rgba(201, 154, 142, 0.16) 44%,
+    rgba(3, 4, 6, 0.96) 100%
+  );
+  animation: defeatSparkDrop 180ms steps(2, end) forwards;
+}
+
+@keyframes defeatSparkDrop {
+  0% {
+    opacity: 0.92;
+  }
+  50% {
+    opacity: 0.25;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.defeat-actions-row {
+  width: 100%;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  padding: max(0.85rem, env(safe-area-inset-top, 0px))
-    max(1rem, env(safe-area-inset-right, 0px))
-    max(0.85rem, env(safe-area-inset-bottom, 0px))
-    max(1rem, env(safe-area-inset-left, 0px));
+  gap: 0.55rem;
+  margin-top: 0.15rem;
 }
 
-.checkpoint-recovery-card {
-  width: min(540px, 100%);
-  padding: 1.55rem 1.4rem;
-  background: var(--bg-panel-solid);
-  border: 1px solid var(--alert-muted);
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.65rem;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.88);
+.defeat-actions-row .btn-enter-sublevel {
+  width: auto;
+  min-width: 210px;
 }
 
-.recovery-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.16em;
-  color: var(--steel-light);
-}
-
-.checkpoint-recovery-card h1 {
-  font-family: var(--font-display);
-  font-size: clamp(1.75rem, 4.4vw, 2.5rem);
+.defeat-lobby-btn {
+  min-block-size: 46px;
+  padding: 0.65rem 1.15rem;
+  font-size: 0.78rem;
   letter-spacing: 0.12em;
-  color: var(--bone);
-}
-
-.recovery-penalty {
-  font-family: var(--font-mono);
-  font-size: 0.92rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--alert-muted);
-  padding: 0.25rem 0.7rem;
-  border: 1px solid rgba(201, 154, 142, 0.45);
-  background: rgba(201, 154, 142, 0.08);
-}
-
-.recovery-reassure {
-  font-size: 0.84rem;
-  line-height: 1.45;
-  color: var(--phosphor-soft);
-  max-width: 30rem;
 }
 
 /* ==================== Victory Escape Ending & Mission Summary Card ==================== */
@@ -2151,6 +2370,7 @@ dialog.setup-modal-dialog[open] {
   }
 
   .hud-btn,
+  .hud-weights-chip,
   .staff-reset-plate {
     min-block-size: 34px;
     font-size: 0.62rem;
@@ -2219,24 +2439,6 @@ dialog.setup-modal-dialog[open] {
     line-height: 1.3;
   }
 
-  .checkpoint-recovery-card {
-    padding: 0.9rem 1rem;
-    gap: 0.42rem;
-  }
-
-  .checkpoint-recovery-card h1 {
-    font-size: 1.65rem;
-  }
-
-  .recovery-penalty {
-    font-size: 0.78rem;
-    padding: 0.16rem 0.55rem;
-  }
-
-  .recovery-reassure {
-    font-size: 0.74rem;
-  }
-
   .ending-summary-backdrop {
     padding: max(2.65rem, env(safe-area-inset-top, 0px))
       max(0.75rem, env(safe-area-inset-right, 0px))
@@ -2247,8 +2449,8 @@ dialog.setup-modal-dialog[open] {
   .ending-summary-card,
   .lockdown-card {
     width: min(680px, 100%);
-    padding: 0.75rem 1rem;
-    gap: 0.46rem;
+    padding: 0.72rem 1rem;
+    gap: 0.44rem;
   }
 
   .escape-eyebrow,
@@ -2258,7 +2460,7 @@ dialog.setup-modal-dialog[open] {
 
   .ending-summary-card h1,
   .lockdown-card h1 {
-    font-size: 1.65rem;
+    font-size: 1.58rem;
   }
 
   .ending-summary-sub,
@@ -2268,9 +2470,13 @@ dialog.setup-modal-dialog[open] {
   }
 
   .summary-metrics-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
     gap: 0.32rem;
     margin: 0.05rem 0;
+  }
+
+  .summary-metrics-grid.summary-metrics-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .summary-metric {
@@ -2282,6 +2488,20 @@ dialog.setup-modal-dialog[open] {
   }
 
   .summary-metric dd {
+    font-size: 0.68rem;
+  }
+
+  .defeat-actions-row {
+    gap: 0.45rem;
+  }
+
+  .defeat-actions-row .btn-enter-sublevel {
+    min-width: 170px;
+  }
+
+  .defeat-lobby-btn {
+    min-block-size: 40px;
+    padding: 0.42rem 0.9rem;
     font-size: 0.68rem;
   }
 
@@ -2320,17 +2540,29 @@ dialog.setup-modal-dialog[open] {
   }
 
   .field-notes-body {
-    grid-template-columns: 180px minmax(0, 1fr);
+    grid-template-columns: 192px minmax(0, 1fr);
+    min-height: 0;
   }
 
   .fn-tabs {
+    min-height: 0;
     padding: 0.32rem;
-    gap: 0.26rem;
+    gap: 0.28rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .fn-tab {
-    padding: 0.32rem 0.46rem;
-    min-block-size: 34px;
+    flex: 0 0 auto;
+    flex-shrink: 0;
+    height: auto;
+    padding: 0.38rem 0.48rem;
+    min-block-size: 38px;
+  }
+
+  .fn-tab-name {
+    font-size: 0.9rem;
+    line-height: 1.16;
   }
 
   .fn-tab-room {

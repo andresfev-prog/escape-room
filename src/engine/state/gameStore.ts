@@ -10,13 +10,8 @@ import {
 export type ScreenMode = 'lobby' | 'intro' | 'explore';
 export type PuzzleId = 'breaker_panel' | 'fuse_console' | 'counterweight_lock';
 export type NoiseEventKind = 'breaker_short' | 'fuse_overload' | 'bolt_clang';
-export type ThreatPhase =
-  | 'calm'
-  | 'stalking'
-  | 'warning'
-  | 'passing'
-  | 'jumpscare'
-  | 'recovering';
+export type ThreatPhase = 'calm' | 'stalking' | 'warning' | 'passing';
+export type DefeatCause = 'timeout' | 'caught';
 
 export interface NoiseEventRecord {
   kind: NoiseEventKind;
@@ -46,6 +41,7 @@ function generateRunSeed(): string {
 }
 
 const initialSeed = generateRunSeed();
+const initialPhysicsRun = generatePhysicsRunConfig(initialSeed, 'junior');
 
 export interface GameState {
   screen: ScreenMode;
@@ -57,6 +53,7 @@ export interface GameState {
   stereoScale: number;
   flashlightOn: boolean;
   audioMuted: boolean;
+  setupModalOpen: boolean;
   currentRoomId: string;
   roomInitialPan: number;
   activeCloseupId: string | null;
@@ -69,27 +66,29 @@ export interface GameState {
   runSeed: string;
   physicsRun: PhysicsRunConfig;
 
-  /** Progression & persistent machine state across room transitions / checkpoints */
+  /** Progression & persistent machine state across room transitions */
   solvedPuzzles: Record<PuzzleId, boolean>;
   breakerSwitches: Record<string, boolean>;
   fuseSlots: [string | null, string | null];
   fuseMode: FuseWiringMode;
   counterweightPlacements: Record<string, number>;
+  /** Collected counterweight IDs (starts with 1 initial reference weight on shelf) */
+  collectedWeightIds: string[];
+  /** Hidden at game start (no spoilers); reveals once player inspects Counterweight Lock or collects a weight */
+  counterweightHudRevealed: boolean;
 
   /** Noise telemetry & ThreatDirector state */
   noiseEvents: NoiseEventRecord[];
   noiseMeter: number;
   threatPhase: ThreatPhase;
   stalkRoomId: string | null;
-  recoveriesCount: number;
-  lastRecoveryPenaltySec: number;
-  /** Elapsed seconds when last enemy attack occurred, enforcing 90s cooldown */
-  lastAttackElapsedSec: number | null;
+  /** Elapsed seconds until which no new flashlight threat can trigger (115-135s post-evasion cooldown) */
+  threatCooldownUntilElapsedSec: number;
 
-  /** Finale & Timeout states */
+  /** Finale & Unified Defeat states */
   escaped: boolean;
   escapedElapsedSec: number | null;
-  timedOut: boolean;
+  defeatCause: DefeatCause | null;
 
   debugCoords: boolean;
   debugQa: boolean;
@@ -103,6 +102,7 @@ export interface GameState {
   toggleFlashlight: () => void;
   setFlashlight: (on: boolean) => void;
   toggleAudioMuted: () => void;
+  setSetupModalOpen: (open: boolean) => void;
   setPortraitPaused: (paused: boolean) => void;
 
   startRun: () => void;
@@ -111,10 +111,11 @@ export interface GameState {
   tickSecond: () => void;
   setRemainingSec: (sec: number) => void;
 
-  /** ThreatDirector state transitions */
+  /** ThreatDirector & Defeat transitions */
   setThreatPhase: (phase: ThreatPhase) => void;
   setStalkRoomId: (roomId: string | null) => void;
-  completeCheckpointRecovery: () => void;
+  setEncounterCooldown: (durationSec: number) => void;
+  triggerDefeat: (cause: DefeatCause) => void;
   isAttackOnCooldown: () => boolean;
   getCooldownRemainingSec: () => number;
 
@@ -122,6 +123,7 @@ export interface GameState {
   openCloseup: (closeupId: string) => void;
   closeCloseup: () => void;
   collectClue: (clueId: string) => void;
+  collectWeight: (weightId: string) => void;
   openFieldNotes: (clueId?: string | null) => void;
   closeFieldNotes: () => void;
   selectNote: (clueId: string) => void;
@@ -148,6 +150,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   stereoScale: 1.0,
   flashlightOn: true,
   audioMuted: false,
+  setupModalOpen: false,
   currentRoomId: 'room1_airlock',
   roomInitialPan: 0.5,
   activeCloseupId: null,
@@ -158,7 +161,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   portraitPaused: false,
   remainingSec: 600,
   runSeed: initialSeed,
-  physicsRun: generatePhysicsRunConfig(initialSeed, 'junior'),
+  physicsRun: initialPhysicsRun,
 
   solvedPuzzles: {
     breaker_panel: false,
@@ -169,18 +172,18 @@ export const useGameStore = create<GameState>((set, get) => ({
   fuseSlots: [null, null],
   fuseMode: 'series',
   counterweightPlacements: {},
+  collectedWeightIds: [initialPhysicsRun.counterweight.initialWeightId],
+  counterweightHudRevealed: false,
 
   noiseEvents: [],
   noiseMeter: 0,
   threatPhase: 'calm',
   stalkRoomId: null,
-  recoveriesCount: 0,
-  lastRecoveryPenaltySec: 0,
-  lastAttackElapsedSec: null,
+  threatCooldownUntilElapsedSec: 0,
 
   escaped: false,
   escapedElapsedSec: null,
-  timedOut: false,
+  defeatCause: null,
 
   debugCoords: detectDebugCoords(),
   debugQa: detectDebugQa(),
@@ -197,10 +200,14 @@ export const useGameStore = create<GameState>((set, get) => ({
   },
 
   setDifficulty: (difficulty) =>
-    set((s) => ({
-      difficulty,
-      physicsRun: generatePhysicsRunConfig(s.runSeed, difficulty),
-    })),
+    set((s) => {
+      const nextRun = generatePhysicsRunConfig(s.runSeed, difficulty);
+      return {
+        difficulty,
+        physicsRun: nextRun,
+        collectedWeightIds: [nextRun.counterweight.initialWeightId],
+      };
+    }),
 
   setIntensity: (intensity) => set({ intensity }),
   toggleAnaglyph: () => set((s) => ({ anaglyphEnabled: !s.anaglyphEnabled })),
@@ -210,6 +217,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   toggleFlashlight: () => set((s) => ({ flashlightOn: !s.flashlightOn })),
   setFlashlight: (flashlightOn) => set({ flashlightOn }),
   toggleAudioMuted: () => set((s) => ({ audioMuted: !s.audioMuted })),
+  setSetupModalOpen: (setupModalOpen) => set({ setupModalOpen }),
   setPortraitPaused: (portraitPaused) => set({ portraitPaused }),
 
   startRun: () => {
@@ -217,9 +225,11 @@ export const useGameStore = create<GameState>((set, get) => ({
     const manifest = getCaseById(state.selectedCaseId);
     const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
     const nextSeed = generateRunSeed();
+    const nextRun = generatePhysicsRunConfig(nextSeed, state.difficulty);
     const hasIntro = Boolean(manifest.intro && manifest.intro.beats.length > 0);
     set({
       screen: hasIntro ? 'intro' : 'explore',
+      setupModalOpen: false,
       currentRoomId: manifest.startingRoomId,
       roomInitialPan: startRoom?.initialPan ?? 0.5,
       activeCloseupId: null,
@@ -229,7 +239,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       remainingSec: manifest.durationSec,
       flashlightOn: true,
       runSeed: nextSeed,
-      physicsRun: generatePhysicsRunConfig(nextSeed, state.difficulty),
+      physicsRun: nextRun,
       solvedPuzzles: {
         breaker_panel: false,
         fuse_console: false,
@@ -239,16 +249,16 @@ export const useGameStore = create<GameState>((set, get) => ({
       fuseSlots: [null, null],
       fuseMode: 'series',
       counterweightPlacements: {},
+      collectedWeightIds: [nextRun.counterweight.initialWeightId],
+      counterweightHudRevealed: false,
       noiseEvents: [],
       noiseMeter: 0,
       threatPhase: 'calm',
       stalkRoomId: null,
-      recoveriesCount: 0,
-      lastRecoveryPenaltySec: 0,
-      lastAttackElapsedSec: null,
+      threatCooldownUntilElapsedSec: 0,
       escaped: false,
       escapedElapsedSec: null,
-      timedOut: false,
+      defeatCause: null,
     });
   },
 
@@ -262,6 +272,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       flashlightOn: true,
       remainingSec: manifest.durationSec,
       threatPhase: 'calm',
+      defeatCause: null,
     });
   },
 
@@ -270,8 +281,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     const manifest = getCaseById(state.selectedCaseId);
     const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
     const nextSeed = generateRunSeed();
+    const nextRun = generatePhysicsRunConfig(nextSeed, state.difficulty);
     set({
       screen: 'lobby',
+      setupModalOpen: false,
       currentRoomId: manifest.startingRoomId,
       roomInitialPan: startRoom?.initialPan ?? 0.5,
       activeCloseupId: null,
@@ -282,7 +295,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       remainingSec: manifest.durationSec,
       flashlightOn: true,
       runSeed: nextSeed,
-      physicsRun: generatePhysicsRunConfig(nextSeed, state.difficulty),
+      physicsRun: nextRun,
       solvedPuzzles: {
         breaker_panel: false,
         fuse_console: false,
@@ -292,31 +305,24 @@ export const useGameStore = create<GameState>((set, get) => ({
       fuseSlots: [null, null],
       fuseMode: 'series',
       counterweightPlacements: {},
+      collectedWeightIds: [nextRun.counterweight.initialWeightId],
+      counterweightHudRevealed: false,
       noiseEvents: [],
       noiseMeter: 0,
       threatPhase: 'calm',
       stalkRoomId: null,
-      recoveriesCount: 0,
-      lastRecoveryPenaltySec: 0,
-      lastAttackElapsedSec: null,
+      threatCooldownUntilElapsedSec: 0,
       escaped: false,
       escapedElapsedSec: null,
-      timedOut: false,
+      defeatCause: null,
     });
   },
 
   tickSecond: () => {
-    const { screen, remainingSec, portraitPaused, escaped, timedOut } = get();
-    if (screen !== 'explore' || portraitPaused || escaped || timedOut) return;
+    const { screen, remainingSec, portraitPaused, escaped, defeatCause } = get();
+    if (screen !== 'explore' || portraitPaused || escaped || defeatCause !== null) return;
     if (remainingSec <= 1) {
-      set({
-        remainingSec: 0,
-        timedOut: true,
-        activeCloseupId: null,
-        fieldNotesOpen: false,
-        threatPhase: 'calm',
-        stalkRoomId: null,
-      });
+      get().triggerDefeat('timeout');
       return;
     }
     set((s) => ({
@@ -328,14 +334,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   setRemainingSec: (sec) => {
     const clamped = Math.max(0, Math.round(sec));
     if (clamped === 0) {
-      set({
-        remainingSec: 0,
-        timedOut: true,
-        activeCloseupId: null,
-        fieldNotesOpen: false,
-        threatPhase: 'calm',
-        stalkRoomId: null,
-      });
+      get().triggerDefeat('timeout');
     } else {
       set({ remainingSec: clamped });
     }
@@ -344,46 +343,46 @@ export const useGameStore = create<GameState>((set, get) => ({
   setThreatPhase: (threatPhase) => set({ threatPhase }),
   setStalkRoomId: (stalkRoomId) => set({ stalkRoomId }),
 
-  isAttackOnCooldown: () => {
+  setEncounterCooldown: (durationSec) => {
     const state = get();
-    if (state.lastAttackElapsedSec === null) return false;
     const manifest = getCaseById(state.selectedCaseId);
     const elapsed = manifest.durationSec - state.remainingSec;
-    return elapsed - state.lastAttackElapsedSec < manifest.threat.attackCooldownSec;
+    set({
+      threatCooldownUntilElapsedSec: Math.max(
+        state.threatCooldownUntilElapsedSec,
+        elapsed + Math.max(0, Math.round(durationSec))
+      ),
+    });
+  },
+
+  triggerDefeat: (cause) =>
+    set((s) => {
+      if (s.escaped || s.defeatCause !== null) return s;
+      return {
+        defeatCause: cause,
+        remainingSec: cause === 'timeout' ? 0 : s.remainingSec,
+        activeCloseupId: null,
+        fieldNotesOpen: false,
+        flashlightOn: false,
+        threatPhase: 'calm',
+        stalkRoomId: null,
+      };
+    }),
+
+  isAttackOnCooldown: () => {
+    const state = get();
+    if (state.threatCooldownUntilElapsedSec <= 0) return false;
+    const manifest = getCaseById(state.selectedCaseId);
+    const elapsed = manifest.durationSec - state.remainingSec;
+    return elapsed < state.threatCooldownUntilElapsedSec;
   },
 
   getCooldownRemainingSec: () => {
     const state = get();
-    if (state.lastAttackElapsedSec === null) return 0;
+    if (state.threatCooldownUntilElapsedSec <= 0) return 0;
     const manifest = getCaseById(state.selectedCaseId);
     const elapsed = manifest.durationSec - state.remainingSec;
-    return Math.max(0, manifest.threat.attackCooldownSec - (elapsed - state.lastAttackElapsedSec));
-  },
-
-  completeCheckpointRecovery: () => {
-    const state = get();
-    const manifest = getCaseById(state.selectedCaseId);
-    const startRoom = manifest.rooms.find((r) => r.id === manifest.startingRoomId);
-    const penalty = manifest.threat.checkpointPenaltySec[state.difficulty];
-    const nextRemaining = Math.max(0, state.remainingSec - penalty);
-    const elapsedAfterPenalty = manifest.durationSec - nextRemaining;
-
-    // Preserves solvedPuzzles, partial machine states, and collectedClueIds 100% intact!
-    set({
-      remainingSec: nextRemaining,
-      timedOut: nextRemaining === 0,
-      currentRoomId: manifest.startingRoomId,
-      roomInitialPan: startRoom?.initialPan ?? 0.5,
-      activeCloseupId: null,
-      fieldNotesOpen: false,
-      flashlightOn: true,
-      noiseMeter: 0,
-      threatPhase: 'calm',
-      stalkRoomId: null,
-      recoveriesCount: state.recoveriesCount + 1,
-      lastRecoveryPenaltySec: penalty,
-      lastAttackElapsedSec: elapsedAfterPenalty,
-    });
+    return Math.max(0, Math.ceil(state.threatCooldownUntilElapsedSec - elapsed));
   },
 
   enterRoom: (roomId, arrivalPan) => {
@@ -396,7 +395,14 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
   },
 
-  openCloseup: (closeupId) => set({ activeCloseupId: closeupId, fieldNotesOpen: false }),
+  openCloseup: (closeupId) =>
+    set((s) => ({
+      activeCloseupId: closeupId,
+      fieldNotesOpen: false,
+      counterweightHudRevealed:
+        closeupId === 'counterweight_lock' ? true : s.counterweightHudRevealed,
+    })),
+
   closeCloseup: () => set({ activeCloseupId: null }),
 
   collectClue: (clueId) =>
@@ -406,6 +412,14 @@ export const useGameStore = create<GameState>((set, get) => ({
         : [...s.collectedClueIds, clueId],
       fieldNotesOpen: true,
       activeNoteId: clueId,
+    })),
+
+  collectWeight: (weightId) =>
+    set((s) => ({
+      collectedWeightIds: s.collectedWeightIds.includes(weightId)
+        ? s.collectedWeightIds
+        : [...s.collectedWeightIds, weightId],
+      counterweightHudRevealed: true,
     })),
 
   openFieldNotes: (clueId) =>
@@ -459,6 +473,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   placeCounterweight: (weightId, notch) =>
     set((s) => {
       if (s.solvedPuzzles.counterweight_lock) return s;
+      if (!s.collectedWeightIds.includes(weightId)) return s;
       const next = { ...s.counterweightPlacements };
       if (notch === null) {
         delete next[weightId];
@@ -492,7 +507,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       };
     }),
 
-  recordNoise: (kind, intensity = 0.30) =>
+  recordNoise: (kind, intensity = 0.3) =>
     set((s) => {
       const manifest = getCaseById(s.selectedCaseId);
       const elapsedSec = manifest.durationSec - s.remainingSec;

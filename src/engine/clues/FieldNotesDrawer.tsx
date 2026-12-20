@@ -88,7 +88,7 @@ export function FieldNotesDrawer({
                 className={`fn-btn ${readableMode ? 'is-active' : ''}`}
                 aria-pressed={readableMode}
                 onClick={() => {
-                  audioEngine.play('click_metal');
+                  audioEngine.play('paper_pickup');
                   onToggleReadable();
                 }}
               >
@@ -99,7 +99,7 @@ export function FieldNotesDrawer({
               type="button"
               className="fn-btn fn-close-btn"
               onClick={() => {
-                audioEngine.play('click_metal');
+                audioEngine.play('paper_pickup');
                 onClose();
               }}
             >

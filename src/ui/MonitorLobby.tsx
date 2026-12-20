@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { CASE_REGISTRY, getCaseById } from '../cases';
 import type { SceneAssetPair } from '../cases/types';
 import { useGameStore } from '../engine/state/gameStore';
@@ -28,6 +28,7 @@ export function MonitorLobby() {
     stereoScale,
     runSeed,
     audioMuted,
+    setupModalOpen: setupOpen,
     debugCoords,
     setSelectedCase,
     setDifficulty,
@@ -35,17 +36,24 @@ export function MonitorLobby() {
     toggleAnaglyph,
     setStereoScale,
     toggleAudioMuted,
+    setSetupModalOpen: setSetupOpen,
     startRun,
   } = useGameStore();
 
   const { isFullscreen, canFullscreen, toggleFullscreen } = useFullscreen();
-  const [setupOpen, setSetupOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const pressedOutsideRef = useRef(false);
 
   const activeCase = getCaseById(selectedCaseId);
 
-  // Sync native <dialog> modal state cleanly (Esc / light-dismiss safe)
+  // Guarantee total silence of room ambience / intro bed when sitting in MonitorLobby
+  useEffect(() => {
+    audioEngine.stopAmbient();
+    audioEngine.stopIntroMusic(0.08);
+    audioEngine.stopThreatCues();
+  }, []);
+
+  // Sync native <dialog> modal state cleanly (Esc / Android Back / light-dismiss safe)
   useEffect(() => {
     const dlg = dialogRef.current;
     if (!dlg) return;
@@ -59,8 +67,7 @@ export function MonitorLobby() {
   const handleStart = () => {
     audioEngine.unlock();
     audioEngine.setMuted(audioMuted);
-    audioEngine.play('switch_heavy');
-    audioEngine.startAmbient();
+    audioEngine.play('click_metal');
     startRun();
   };
 
@@ -84,7 +91,7 @@ export function MonitorLobby() {
 
   return (
     <div className="title-lobby-root">
-      {/* Live atmospheric 3D corridor backdrop */}
+      {/* Live atmospheric 3D corridor backdrop (reframed upward so floor flashlight stays proportional) */}
       <div className="lobby-backdrop" aria-hidden="true">
         <WebGL2AnaglyphCanvas
           scene={activeCase.lobbyScene}
@@ -95,6 +102,8 @@ export function MonitorLobby() {
           ambientLevel={0.36}
           lightRadius={0.72}
           dustAmount={0.78}
+          zoom={1.18}
+          zoomFocus={[0.5, 0.24]}
           pannable={false}
           interactiveLight={true}
         />

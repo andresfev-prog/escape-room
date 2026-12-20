@@ -13,10 +13,11 @@ interface WindowStalkOverlayProps {
 }
 
 /**
- * Projects `enemy_stalk_silhouette.webp` strictly behind the dirty glass windows of
- * `room2_genbay` and `room4_office` (in Horror Mode only).
- * Applies recessed depth parallax and slides/fades away when the player shines
- * their flashlight directly onto the window glass.
+ * Projects `enemy_stalk_silhouette.webp` at true human scale (~48-54% of window height)
+ * strictly clipped behind the perspective dirty glass windows of `room2_genbay` and
+ * `room4_office` (Horror Mode only).
+ * Never stays frozen: automatically recedes into the shadows after ~3.6-4.5 s OR
+ * immediately retreats when illuminated by the player's flashlight.
  */
 export function WindowStalkOverlay({
   windowRect,
@@ -27,9 +28,10 @@ export function WindowStalkOverlay({
   flashlightOn,
   onVanishComplete,
 }: WindowStalkOverlayProps) {
-  const [vanishing, setVanishing] = useState(false);
+  const [retreating, setRetreating] = useState(false);
   const litAccumRef = useRef(0);
-  const vanishedRef = useRef(false);
+  const retreatingRef = useRef(false);
+  const retreatDoneTimerRef = useRef<number | null>(null);
 
   const isAimedAtWindow =
     flashlightOn &&
@@ -38,35 +40,60 @@ export function WindowStalkOverlay({
     lightSceneV >= windowRect.y - 0.02 &&
     lightSceneV <= windowRect.y + windowRect.h + 0.02;
 
+  const beginRetreat = (wasSpotted: boolean) => {
+    if (retreatingRef.current) return;
+    retreatingRef.current = true;
+    setRetreating(true);
+    if (wasSpotted) {
+      audioEngine.play('step_walk', 0.45);
+    }
+    retreatDoneTimerRef.current = window.setTimeout(() => {
+      onVanishComplete();
+    }, 980);
+  };
+
+  // Auto-retreat timer (3.6 - 4.4s) so the entity NEVER stays statically frozen in the window
   useEffect(() => {
-    if (vanishedRef.current) return;
+    const stayMs = 3600 + Math.floor(Math.random() * 850);
+    const autoId = window.setTimeout(() => {
+      beginRetreat(false);
+    }, stayMs);
+
+    return () => {
+      window.clearTimeout(autoId);
+      if (retreatDoneTimerRef.current !== null) {
+        window.clearTimeout(retreatDoneTimerRef.current);
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Faster retreat if player shines flashlight directly on the window glass
+  useEffect(() => {
+    if (retreatingRef.current) return;
     if (!isAimedAtWindow) {
-      litAccumRef.current = Math.max(0, litAccumRef.current - 120);
+      litAccumRef.current = Math.max(0, litAccumRef.current - 110);
       return;
     }
 
     const id = window.setInterval(() => {
       litAccumRef.current += 100;
-      if (litAccumRef.current >= 700 && !vanishedRef.current) {
-        vanishedRef.current = true;
-        setVanishing(true);
-        audioEngine.play('click_metal', 0.45);
-        window.setTimeout(() => {
-          onVanishComplete();
-        }, 620);
+      if (litAccumRef.current >= 550 && !retreatingRef.current) {
+        beginRetreat(true);
       }
     }, 100);
 
     return () => window.clearInterval(id);
-  }, [isAimedAtWindow, onVanishComplete]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAimedAtWindow]);
 
-  // Recessed parallax behind the glass pane
-  const parallaxPx = (lightSceneU - (windowRect.x + windowRect.w * 0.5)) * -18;
+  // Subtle recessed depth parallax behind the dirty glass pane
+  const parallaxPx = (lightSceneU - (windowRect.x + windowRect.w * 0.5)) * -14;
 
   return (
     <div
-      className={`window-stalk-clip ${vanishing ? 'is-vanishing' : ''} ${isAimedAtWindow ? 'is-illuminated' : ''}`}
-      data-window-stalk="active"
+      className={`window-stalk-clip ${retreating ? 'is-retreating' : ''} ${isAimedAtWindow ? 'is-illuminated' : ''}`}
+      data-window-stalk={retreating ? 'retreating' : 'active'}
       aria-hidden="true"
       style={{
         left: `${windowRect.x * 100}%`,
@@ -76,15 +103,21 @@ export function WindowStalkOverlay({
         ...(windowClipPath ? { clipPath: windowClipPath } : {}),
       }}
     >
-      <img
-        src={silhouetteImage}
-        alt=""
-        className="window-stalk-img"
-        draggable={false}
+      <div
+        className="window-stalk-figure"
         style={{
-          transform: `translate3d(${(vanishing ? parallaxPx + 42 : parallaxPx).toFixed(1)}px, 0, 0)`,
+          transform: retreating
+            ? `translate3d(${(parallaxPx + 14).toFixed(1)}px, 9%, 0) scale(0.76)`
+            : `translate3d(${parallaxPx.toFixed(1)}px, 0, 0) scale(1)`,
         }}
-      />
+      >
+        <img
+          src={silhouetteImage}
+          alt=""
+          className="window-stalk-img"
+          draggable={false}
+        />
+      </div>
     </div>
   );
 }

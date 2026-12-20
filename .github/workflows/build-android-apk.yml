@@ -1,0 +1,85 @@
+name: Build Offline Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build BlackoutProtocol-v1.0-offline.apk
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 (required for native TS RNG validator + Capacitor 6)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configure Android SDK (API 34 + Build Tools)
+        run: |
+          SDK_MANAGER=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager | sort -V | tail -n 1)
+          echo "Using sdkmanager: $SDK_MANAGER"
+          yes | "$SDK_MANAGER" --licenses >/dev/null || true
+          "$SDK_MANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate 200 RNG seeds (Junior + Senior)
+        run: npm run validate:rng
+
+      - name: Build offline web bundle
+        run: npm run build
+
+      - name: Verify 100% offline dist bundle (zero external network URLs)
+        run: |
+          if grep -rnE "https?://" dist/index.html dist/assets/*.css | grep -v "www.w3.org/2000/svg"; then
+            echo "ERROR: External URL detected in dist/"
+            exit 1
+          fi
+          echo "Verified: zero external CDN/network URLs in dist/"
+
+      - name: Sync Capacitor 6 Android project
+        run: npx cap sync android
+
+      - name: Build Android Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK and verify size (< 20 MB)
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk BlackoutProtocol-v1.0-offline.apk
+          SIZE_BYTES=$(stat -c%s BlackoutProtocol-v1.0-offline.apk)
+          SIZE_MB=$(awk "BEGIN {printf \"%.2f\", $SIZE_BYTES / 1048576}")
+          echo "APK size: ${SIZE_MB} MB (${SIZE_BYTES} bytes)"
+          echo "### Blackout Protocol Offline APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **File:** \`BlackoutProtocol-v1.0-offline.apk\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **Size:** ${SIZE_MB} MB (${SIZE_BYTES} bytes)" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SIZE_BYTES" -ge 20971520 ]; then
+            echo "ERROR: APK exceeds 20 MB budget (${SIZE_MB} MB)"
+            exit 1
+          fi
+
+      - name: Upload downloadable APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackoutProtocol-v1.0-offline-apk
+          path: BlackoutProtocol-v1.0-offline.apk
+          if-no-files-found: error
+          retention-days: 90

@@ -28,7 +28,6 @@ export function EndingEscapeOverlay({ activeCase }: EndingEscapeOverlayProps) {
     anaglyphEnabled,
     stereoScale,
     collectedClueIds,
-    recoveriesCount,
     escapedElapsedSec,
     runSeed,
     toggleAnaglyph,
@@ -49,6 +48,10 @@ export function EndingEscapeOverlay({ activeCase }: EndingEscapeOverlayProps) {
   ).length;
 
   useEffect(() => {
+    audioEngine.stopAmbient();
+    audioEngine.stopIntroMusic(0.05);
+    audioEngine.stopThreatCues();
+
     let rafId = 0;
     const startTs = performance.now();
 
@@ -132,7 +135,7 @@ export function EndingEscapeOverlay({ activeCase }: EndingEscapeOverlayProps) {
             <h1>ESCAPED IN {formatElapsed(escapedElapsedSec ?? 0)}</h1>
             <p className="ending-summary-sub">{caption}</p>
 
-            <dl className="summary-metrics-grid">
+            <dl className="summary-metrics-grid summary-metrics-4">
               <div className="summary-metric">
                 <dt>DIFFICULTY</dt>
                 <dd>{difficulty === 'junior' ? 'JUNIOR (6–9)' : 'SENIOR (10–12)'}</dd>
@@ -146,10 +149,6 @@ export function EndingEscapeOverlay({ activeCase }: EndingEscapeOverlayProps) {
                 <dd>
                   {collectedClueIds.length} / {availableCluesCount}
                 </dd>
-              </div>
-              <div className="summary-metric">
-                <dt>RECOVERIES</dt>
-                <dd>{recoveriesCount}</dd>
               </div>
               <div className="summary-metric">
                 <dt>SESSION SEED</dt>

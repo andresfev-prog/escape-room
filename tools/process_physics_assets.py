@@ -276,12 +276,25 @@ def main() -> None:
         ("12.jpg", "enemy_jumpscare_01", 1920, 1080, "jumpscare", 2.0),
         ("13.jpg", "enemy_jumpscare_02", 1920, 1080, "jumpscare", 2.0),
         ("16.jpg", "ending_escape", 1920, 1080, "room", 2.2),
+        ("intro_01.jpg", "intro_01", 1920, 1080, "room", 2.2),
+        ("intro_02.jpg", "intro_02", 1920, 1080, "room", 2.2),
+        ("intro_03.jpg", "intro_03", 1920, 1080, "room", 2.2),
     ]
 
-    print("Loading Depth-Anything-V2-Small on CPU...")
+    active_depth_jobs = [job for job in depth_jobs if (STAGING_DIR / job[0]).exists()]
+    alpha_specs = [
+        ("9.jpg", "clue_paper_torn_01.webp", lambda p: extract_clue_alpha(p, (1200, 1500), has_clip_hole=False, pad_ratio=0.04)),
+        ("10.jpg", "clue_blueprint_02.webp", lambda p: extract_clue_alpha(p, (1600, 1200), has_clip_hole=False, pad_ratio=0.035)),
+        ("11.jpg", "clue_logcard_03.webp", lambda p: extract_clue_alpha(p, (1200, 1500), has_clip_hole=True, pad_ratio=0.035)),
+        ("14.jpg", "enemy_stalk_silhouette.webp", lambda p: extract_enemy_stalk_alpha(p, pipe, (1024, 1536))),
+        ("15.jpg", "enemy_pass_shadow.webp", lambda p: extract_enemy_pass_alpha(p, pipe, (1920, 1080))),
+    ]
+    active_alpha_specs = [spec for spec in alpha_specs if (STAGING_DIR / spec[0]).exists()]
+
+    print(f"Loading Depth-Anything-V2-Small on CPU ({len(active_depth_jobs)} depth jobs, {len(active_alpha_specs)} alpha jobs)...")
     pipe = load_depth_pipeline()
 
-    for src_name, base, w, h, mode, feather in depth_jobs:
+    for src_name, base, w, h, mode, feather in active_depth_jobs:
         src_path = STAGING_DIR / src_name
         rgb_img = resize_cover(Image.open(src_path), w, h)
         result = pipe(rgb_img)
@@ -300,16 +313,7 @@ def main() -> None:
             f"[min={d_arr.min():.2f}, p50={np.median(d_arr):.2f}, p95={np.percentile(d_arr,95):.2f}, max={d_arr.max():.2f}]"
         )
 
-    # Alpha cutout jobs (clues + enemy overlays)
-    alpha_specs = [
-        ("9.jpg", "clue_paper_torn_01.webp", lambda p: extract_clue_alpha(p, (1200, 1500), has_clip_hole=False, pad_ratio=0.04)),
-        ("10.jpg", "clue_blueprint_02.webp", lambda p: extract_clue_alpha(p, (1600, 1200), has_clip_hole=False, pad_ratio=0.035)),
-        ("11.jpg", "clue_logcard_03.webp", lambda p: extract_clue_alpha(p, (1200, 1500), has_clip_hole=True, pad_ratio=0.035)),
-        ("14.jpg", "enemy_stalk_silhouette.webp", lambda p: extract_enemy_stalk_alpha(p, pipe, (1024, 1536))),
-        ("15.jpg", "enemy_pass_shadow.webp", lambda p: extract_enemy_pass_alpha(p, pipe, (1920, 1080))),
-    ]
-
-    for src_name, dest_name, fn in alpha_specs:
+    for src_name, dest_name, fn in active_alpha_specs:
         src_path = STAGING_DIR / src_name
         out_img = fn(src_path)
         dest_path = OUTPUT_DIR / dest_name
